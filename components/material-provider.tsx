@@ -5,7 +5,7 @@ import { folderErrorText, useNotebook } from '@/components/notebook-provider'
 import { AiError, type AiErrorKind } from '@/lib/ai/errors'
 import { today } from '@/lib/domain/dates'
 import { addBatch } from '@/lib/domain/picking'
-import { defaultPart, MAX_COPYRIGHT_BLOCKS } from '@/lib/domain/parts'
+import { analyzedMinutes, defaultPart } from '@/lib/domain/parts'
 import { continueRange } from '@/lib/domain/cuts'
 import type { DialogueCut, MaterialFile, MaterialPart, PickChoice } from '@/lib/domain/types'
 import { MAX_PART_SECONDS, type VideoInput } from '@/lib/domain/video'
@@ -15,12 +15,12 @@ export interface JobError {
   /** folder: 폴더에 쓰지 못함, unfinished: 전에 실패해 이유를 모름. 나머지는 AI 요청의 실패 */
   kind: AiErrorKind | 'folder' | 'unfinished'
   message: string
-  /** 저작권으로 막힌 횟수와, 영상의 한 부분만 막힌 것인지 (D26) */
-  copyright?: { blocks: number; part: boolean }
+  /** 영상의 일부만 저작권으로 막혔을 때, 몇 분까지 분석했는지 (D26) */
+  analyzed?: number
 }
 
-/** 저작권으로 거듭 막혀 다시 시도하지 않는 것인지 */
-export const isGivenUp = ({ copyright }: JobError): boolean => (copyright?.blocks ?? 0) >= MAX_COPYRIGHT_BLOCKS
+/** 저작권으로 3번 막혀 다시 시도하지 않는 것인지. 그전에는 앱이 알리지 않고 다시 읽는다 (D26). */
+export const isGivenUp = ({ kind }: JobError): boolean => kind === 'copyright'
 
 /** 넣기 화면에서 시작한 일 */
 export type IntakeRequest = { kind: 'text'; text: string } | { kind: 'video'; input: VideoInput }
@@ -110,8 +110,8 @@ export function MaterialProvider({ children }: { children: ReactNode }) {
   const [failures, setFailures] = useState<Record<string, JobError>>({})
   const [pickError, setPickError] = useState<string | null>(null)
   const active = useRef<AbortController | null>(null)
-  /** 첫 부분부터 막히면 저장된 자료가 없어, 앱이 열려 있는 동안만 여기서 센다. */
-  const firstBlocks = useRef(new Map<string, number>())
+  /** 첫 부분부터 막히면 저장된 자료가 없어, 앱이 열려 있는 동안만 여기에 적어 둔다. */
+  const givenUp = useRef(new Set<string>())
 
   // 폴더를 닫으면 하던 요청을 멈춘다. 문장은 이미 저장돼 있다.
   useEffect(
@@ -168,7 +168,7 @@ export function MaterialProvider({ children }: { children: ReactNode }) {
 
       show()
       try {
-        if (fileName === null && (firstBlocks.current.get(videoKey) ?? 0) >= MAX_COPYRIGHT_BLOCKS) {
+        if (fileName === null && givenUp.current.has(videoKey)) {
           throw new AiError('copyright', '저작권을 이유로 거듭 막힌 영상이에요.')
         }
         if (fileName === null && request?.kind === 'text') fileName = await saveText(store, request.text, today())
@@ -218,12 +218,8 @@ export function MaterialProvider({ children }: { children: ReactNode }) {
         const problem = toJobError(error)
         if (problem.kind === 'copyright') {
           const saved = fileName ? findMaterial(store.notebook, fileName) : undefined
-          let blocks = saved?.parts.find(({ no }) => no === part)?.copyrightBlocks ?? 0
-          if (!saved) {
-            blocks = Math.min(MAX_COPYRIGHT_BLOCKS, (firstBlocks.current.get(videoKey) ?? 0) + 1)
-            firstBlocks.current.set(videoKey, blocks)
-          }
-          problem.copyright = { blocks, part: saved !== undefined }
+          if (saved) problem.analyzed = analyzedMinutes(saved)
+          else givenUp.current.add(videoKey)
         }
         show({ error: problem })
         return null

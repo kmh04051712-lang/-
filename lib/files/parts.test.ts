@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { hasUnfinished, joinCarried, sameSentence, splitPoint } from '@/lib/domain/parts'
+import { analyzedMinutes, hasUnfinished, joinCarried, sameSentence, splitPoint } from '@/lib/domain/parts'
 import type { DialogueSentence } from '@/lib/domain/cuts'
 import { currentBatch, partSentences } from '@/lib/domain/picking'
 import type { MaterialFile } from '@/lib/domain/types'
@@ -164,13 +164,14 @@ describe('긴 영상 나누기 (V1)', () => {
 })
 
 describe('부분마다 처리하기 (V2, V3)', () => {
+  const safety = () => new Response('{"error":{"code":"safety"}}', { status: 400 })
   const blocked = () => new Response('{"error":{"code":"recitation","message":"blocked"}}', { status: 400 })
 
   it('가운데 부분만 실패하면 나머지는 끝내고, 그 부분만 다시 한다', async () => {
     const lines = video(3000)
-    const ai = fakeAi(lines, { jitter: 2, fail: (n) => (n === 2 || n === 3 ? blocked() : null) })
+    const ai = fakeAi(lines, { jitter: 2, fail: (n) => (n === 2 ? safety() : null) })
     const { store, name, failures, material } = await run(ai)
-    expect(failures).toEqual(['2 copyright'])
+    expect(failures).toEqual(['2 blocked'])
     expect(material.parts.map(({ no, status }) => [no, status])).toEqual([['1', 'done'], ['2', 'failed'], ['3', 'done']])
     expect(hasUnfinished(material)).toBe(false)
     const others = [partSentences(material, '1'), partSentences(material, '3')]
@@ -185,25 +186,49 @@ describe('부분마다 처리하기 (V2, V3)', () => {
     expectWhole(fixed, lines, 180, 1680)
   })
 
-  it('한 번 막힌 것은 바로 다시 읽어 본다', async () => {
+  it('저작권으로 2번까지 막힌 것은 알리지 않고 다시 읽는다 (D26)', async () => {
     const lines = video(2000)
-    const { material, failures } = await run(fakeAi(lines, { fail: (n) => (n === 2 ? blocked() : null) }))
+    const twice = (n: number) => (n === 2 || n === 3 ? blocked() : null)
+    const { material, failures } = await run(fakeAi(lines, { fail: twice }))
     expect(failures).toEqual([])
     expectWhole(material, lines, 180, 1680)
   })
 
-  it('저작권으로 3번 막히면 더 부르지 않고, 횟수는 파일에 남는다 (D26)', async () => {
-    const ai = fakeAi(video(3000), { fail: (n) => (n === 2 || n === 3 ? blocked() : null) })
-    const { disk, name, material } = await run(ai)
-    expect(material.parts[1]).toMatchObject({ no: '2', status: 'failed', copyrightBlocks: 2 })
+  it('저작권으로 3번 막히면 더 부르지 않고, 닫았다 열어도 그대로다 (D26)', async () => {
+    const ai = fakeAi(video(3000), { fail: (n) => (n >= 2 && n <= 4 ? blocked() : null) })
+    const { disk, name, material, failures } = await run(ai)
+    expect(failures).toEqual(['2 copyright'])
+    expect(material.parts.map(({ status }) => status)).toEqual(['done', 'failed', 'done'])
+    expect(material.parts[1].copyrightBlocks).toBe(3)
+    // 뒤의 부분이 끝났어도, 빠짐없이 분석한 데까지만 말한다.
+    expect(analyzedMinutes(material)).toBe(Math.floor(parseTime(material.parts[1].from!)! / 60))
 
     const { store } = await open(disk)
-    const still = fakeAi(video(3000), { fail: blocked })
-    const again = () => readPart(store, name, '2', options(still))
-    await expect(again()).rejects.toMatchObject({ kind: 'copyright' })
-    expect(findMaterial(store.notebook, name)!.parts[1].copyrightBlocks).toBe(3)
-    await expect(again()).rejects.toMatchObject({ kind: 'copyright' })
+    const still = fakeAi(video(3000))
+    await expect(readPart(store, name, '2', options(still))).rejects.toMatchObject({ kind: 'copyright' })
+    expect(still.fetchImpl).not.toHaveBeenCalled()
+  })
+
+  it('2번 막힌 뒤 다른 이유로 멈추면, 이어서 할 때 1번만 더 해 본다', async () => {
+    const quota = () => new Response('{"error":{"code":"quota_exceeded"}}', { status: 429 })
+    const ai = fakeAi(video(2000), { fail: (n) => (n === 1 ? null : n <= 3 ? blocked() : quota()) })
+    const { disk, store } = await open()
+    const name = await saveVideo(store, INPUT, DAY, options(ai))
+    await expect(processParts(store, name, DAY, options(ai))).rejects.toMatchObject({ kind: 'quota' })
+    expect(findMaterial(store.notebook, name)!.parts[1]).toMatchObject({ status: 'waiting', copyrightBlocks: 2 })
+
+    const again = await open(disk)
+    const still = fakeAi(video(2000), { fail: blocked })
+    await expect(readPart(again.store, name, '2', options(still))).rejects.toMatchObject({ kind: 'copyright' })
     expect(still.fetchImpl).toHaveBeenCalledTimes(1)
+  })
+
+  it('첫 부분도 3번 막힐 때까지 다시 읽고, 안 되면 저장하지 않는다', async () => {
+    const { store } = await open()
+    const ai = fakeAi(video(2000), { fail: blocked })
+    await expect(saveVideo(store, INPUT, DAY, options(ai))).rejects.toMatchObject({ kind: 'copyright' })
+    expect(ai.fetchImpl).toHaveBeenCalledTimes(3)
+    expect(store.notebook.materials).toEqual([])
   })
 
   it('저작권으로 막혔다가 되면 횟수를 지운다', async () => {
@@ -212,7 +237,6 @@ describe('부분마다 처리하기 (V2, V3)', () => {
   })
 
   it('안전 문제로 막힌 것은 저작권으로 세지 않고 바로 다음으로 간다', async () => {
-    const safety = () => new Response('{"error":{"code":"safety"}}', { status: 400 })
     const { material, failures } = await run(fakeAi(video(3000), { fail: (n) => (n === 2 ? safety() : null) }))
     expect(failures).toEqual(['2 blocked'])
     expect(material.parts[1]).not.toHaveProperty('copyrightBlocks')

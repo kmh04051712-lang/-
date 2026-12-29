@@ -22,7 +22,7 @@ interface ErrorCopy {
 const TRY_AGAIN = '아래 버튼으로 다시 해 주세요.'
 
 function errorCopy(error: JobError): ErrorCopy {
-  const { kind, message, copyright } = error
+  const { kind, message, analyzed } = error
   const fish = staticFish('x')
   switch (kind) {
     case 'busy':
@@ -62,21 +62,17 @@ function errorCopy(error: JobError): ErrorCopy {
           { label: '다른 자료 넣기', to: 'other' },
         ],
       }
-    case 'copyright': {
-      const what = copyright?.part ? '이 부분' : '이 영상'
-      const rest = copyright?.part ? ' 다른 부분은 그대로 공부할 수 있어요.' : ''
+    case 'copyright':
       return {
         fish,
-        meme: 'rejected',
-        text: isGivenUp(error)
-          ? `영상 저작권으로 인하여 ${what}은 추출할 수 없습니다.${rest}`
-          : `구글이 저작권을 이유로 ${what}을 막았어요. 다시 하면 될 때도 있어요.${rest}`,
+        ...(analyzed === undefined
+          ? { meme: 'rejected' as const, text: '영상 저작권으로 인하여 이 영상은 추출할 수 없습니다.' }
+          : { text: `영상이 너무 길어서 한번에 처리하기 어려워요, ${analyzed}분까지 분석했어요` }),
         actions: [
           { label: '구간 바꾸기', to: 'edit' },
           { label: '다른 자료 넣기', to: 'other' },
         ],
       }
-    }
     case 'blocked':
       return {
         fish,

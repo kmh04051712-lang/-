@@ -14,7 +14,7 @@ import { ScreenFrame } from '@/components/screen-frame'
 import { Segmented } from '@/components/segmented'
 import { TimeLink } from '@/components/time-link'
 import { Button } from '@/components/ui/button'
-import { hasUnfinished, MAX_COPYRIGHT_BLOCKS } from '@/lib/domain/parts'
+import { analyzedMinutes, hasUnfinished, MAX_COPYRIGHT_BLOCKS } from '@/lib/domain/parts'
 import { currentBatch, metExpressions, partSentences, remainingItems } from '@/lib/domain/picking'
 import type { ExpressionKind, MaterialExpression, MaterialFile, MaterialSentence, PickChoice } from '@/lib/domain/types'
 import { sceneUrl } from '@/lib/domain/video'
@@ -78,10 +78,10 @@ function NothingToPick({ material, go, openSettings }: ScreenProps & { material:
   }
   if (part.status === 'failed') {
     const latest = (mine?.part === part.no ? mine.error : null) ?? error
-    // 저작권으로 막힌 횟수는 파일에 있어, 닫았다 열어도 이어서 센다 (D26).
+    // 저작권으로 막힌 횟수는 파일에 있어, 닫았다 열어도 같은 안내가 나온다 (D26).
     const shown =
-      part.copyrightBlocks && (!latest || latest.kind === 'copyright' || part.copyrightBlocks >= MAX_COPYRIGHT_BLOCKS)
-        ? { kind: 'copyright' as const, message: '', copyright: { blocks: part.copyrightBlocks, part: true } }
+      (part.copyrightBlocks ?? 0) >= MAX_COPYRIGHT_BLOCKS
+        ? { kind: 'copyright' as const, message: '', analyzed: analyzedMinutes(material) }
         : (latest ?? { kind: 'unfinished' as const, message: '' })
     const edit = () => {
       dismiss()

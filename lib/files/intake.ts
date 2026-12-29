@@ -70,16 +70,33 @@ async function listen(store: NotebookStore, videoId: string, read: ReadRange, op
   return transcript
 }
 
+/**
+ * 저작권을 이유로 막는 것은 그때그때 달라서, 3번 막힐 때까지는 알리지 않고 바로 다시 읽는다 (D26).
+ * 여기서 나가는 copyright 오류는 늘 3번 막힌 것이다.
+ */
+async function pastBlocks<T>(read: () => Promise<T>, before = 0, onBlock?: () => Promise<unknown>): Promise<T> {
+  for (let blocks = before; ; ) {
+    try {
+      return await read()
+    } catch (error) {
+      if (!(error instanceof AiError) || error.kind !== 'copyright') throw error
+      blocks += 1
+      await onBlock?.()
+      if (blocks >= MAX_COPYRIGHT_BLOCKS) throw error
+    }
+  }
+}
+
 const wrongTimes = () => new AiError('format', '문장의 시간이 고른 구간과 맞지 않아요.')
 
-/** 영상의 첫 부분을 받아쓰고 바로 저장한다. AI 요청 1번. 그 뒤에 실패해도 영상을 다시 읽지 않는다 (I4). */
+/** 영상의 첫 부분을 받아쓰고 바로 저장한다. AI 요청 1번(저작권으로 막히면 3번까지). 그 뒤에 실패해도 영상을 다시 읽지 않는다 (I4). */
 export async function saveVideo(
   store: NotebookStore,
   input: VideoInput,
   date: DateString,
   options: GeminiOptions,
 ): Promise<string> {
-  const transcript = await listen(store, input.videoId, firstReadRange(input), options)
+  const transcript = await pastBlocks(() => listen(store, input.videoId, firstReadRange(input), options))
   const material = videoMaterial(input, transcript, date)
   if (!material) throw wrongTimes()
   if (quizSentences(material).length === 0) {
@@ -131,7 +148,7 @@ export async function extractInto(
   })
 }
 
-/** 부분 하나를 받아써 저장한다. AI 요청 1번. 앞뒤 부분은 바꾸지 않는다 (V2). */
+/** 부분 하나를 받아써 저장한다. AI 요청 1번(저작권으로 막히면 3번까지). 앞뒤 부분은 바꾸지 않는다 (V2). */
 export async function readPart(store: NotebookStore, fileName: string, no: string, options: GeminiOptions): Promise<void> {
   const save = (change: (material: MaterialFile) => MaterialFile) =>
     store.update((notebook) => ({ material: { fileName, material: change(need(notebook, fileName)) } }))
@@ -144,9 +161,13 @@ export async function readPart(store: NotebookStore, fileName: string, no: strin
 
   let heard
   try {
-    heard = heardSentences(await listen(store, videoId, read, options), read)
+    const transcript = await pastBlocks(
+      () => listen(store, videoId, read, options),
+      blocks,
+      () => save((now) => countCopyrightBlock(now, no)),
+    )
+    heard = heardSentences(transcript, read)
   } catch (error) {
-    if (error instanceof AiError && error.kind === 'copyright') await save((now) => countCopyrightBlock(now, no))
     if (error instanceof AiError && saved.parts.some((part) => part.no === no && part.status === 'waiting')) {
       // 영상이 내가 정한 끝보다 짧으면 여기까지가 전부다.
       if (error.kind === 'range') return save(dropUnread)
@@ -194,10 +215,8 @@ export async function processParts(
       else await readPart(store, fileName, part.no, options)
     } catch (error) {
       if (parts.length === 1 || !(error instanceof AiError) || !ONLY_THIS_PART.includes(error.kind)) throw error
-      // 건너뛰거나 저작권을 이유로 막는 것은 그때그때 달라서, 한 번은 바로 다시 읽어 본다 (D25).
-      const blocks = need(store.notebook, fileName).parts.find(({ no }) => no === part.no)?.copyrightBlocks ?? 0
-      const again = error.kind === 'skipped' || (error.kind === 'copyright' && blocks < MAX_COPYRIGHT_BLOCKS)
-      if (part.status === 'waiting' && again && !reread.has(part.no)) {
+      // 건너뛰는 것은 그때그때 달라서, 한 번은 바로 다시 읽어 본다 (D25).
+      if (part.status === 'waiting' && error.kind === 'skipped' && !reread.has(part.no)) {
         reread.add(part.no)
         continue
       }

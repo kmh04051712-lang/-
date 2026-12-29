@@ -283,6 +283,12 @@ export function dropUnread(material: MaterialFile): MaterialFile {
   }
 }
 
+/** 처음부터 빠짐없이 분석한 데가 영상의 몇 분까지인지. 저작권으로 막힌 부분의 안내에 쓴다 (D26). */
+export function analyzedMinutes({ parts }: MaterialFile): number {
+  const next = parts.find(({ status }) => status !== 'done')
+  return Math.floor((parseTime(next?.from ?? parts.at(-1)?.to ?? '') ?? 0) / 60)
+}
+
 export const countCopyrightBlock = (material: MaterialFile, no: string): MaterialFile => ({
   ...material,
   parts: material.parts.map((part) =>
