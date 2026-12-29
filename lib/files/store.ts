@@ -1,11 +1,12 @@
-import type { MaterialFile, SettingsFile, VocabFile } from '@/lib/domain/types'
+import type { MaterialFile, SettingsFile, StudyLogFile, VocabFile } from '@/lib/domain/types'
 import { FileChangedError, type NotebookFolder } from '@/lib/files/folder'
-import { readNotebook, saveMaterial, saveSettings, saveVocab, type Notebook } from '@/lib/files/notebook'
+import { readNotebook, saveMaterial, saveSettings, saveStudyLog, saveVocab, type Notebook } from '@/lib/files/notebook'
 
 /** 바꿀 파일만 담는다. */
 export interface NotebookChange {
   settings?: SettingsFile
   vocab?: VocabFile
+  studyLog?: StudyLogFile
   material?: { fileName: string; material: MaterialFile }
 }
 
@@ -56,12 +57,13 @@ export class NotebookStore {
     this.set(await readNotebook(this.folder))
   }
 
-  /** 단어장을 먼저 쓴다. 자료가 실패해도 다시 누르면 같은 표현에 이어진다. */
-  private async save({ settings, vocab, material }: NotebookChange) {
+  /** 단어장, 학습기록, 자료 순서로 쓴다. 자료가 실패해도 다시 누르면 같은 표현에 이어지고 기록도 겹치지 않는다. */
+  private async save({ settings, vocab, studyLog, material }: NotebookChange) {
     if (settings) await saveSettings(this.folder, settings)
     if (vocab) await saveVocab(this.folder, vocab)
+    if (studyLog) await saveStudyLog(this.folder, studyLog)
     if (material) await saveMaterial(this.folder, material.fileName, material.material)
-    if (!settings && !vocab && !material) return
+    if (!settings && !vocab && !studyLog && !material) return
 
     const { materials } = this.current
     this.set({
@@ -69,6 +71,7 @@ export class NotebookStore {
       exists: true,
       settings: settings ?? this.current.settings,
       vocab: vocab ?? this.current.vocab,
+      studyLog: studyLog ?? this.current.studyLog,
       materials: material
         ? [...materials.filter(({ fileName }) => fileName !== material.fileName), material].sort((a, b) =>
             a.fileName < b.fileName ? 1 : -1,

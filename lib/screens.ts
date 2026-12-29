@@ -1,5 +1,3 @@
-import type { PickChoice } from '@/lib/mock-data'
-
 export type ScreenId =
   | '0-1'
   | '0-2'
@@ -11,12 +9,6 @@ export type ScreenId =
   | '1-5'
   | '1-6'
   | '2-1'
-  | '2-2'
-  | '2-3'
-  | '2-4'
-  | '2-5'
-  | '2-6'
-  | '2-6a'
   | '3-1'
   | '3-2'
   | '4-1'
@@ -29,8 +21,6 @@ export interface ScreenProps {
   go: (screen: ScreenId) => void
   openSettings: () => void
 }
-
-export type Picks = Record<number, PickChoice | undefined>
 
 export function navGroup(screen: ScreenId): 'input' | 'story' | 'files' | 'review' | 'start' {
   if (screen.startsWith('1')) return 'input'

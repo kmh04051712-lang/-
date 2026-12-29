@@ -6,14 +6,13 @@ import { useMeme } from '@/components/meme-provider'
 import { Notice } from '@/components/notice'
 import { useReview, type ReviewSummary } from '@/components/review-provider'
 import { ScreenFrame } from '@/components/screen-frame'
-import { BlanksView } from '@/components/screens/story-blanks'
-import { GradeView } from '@/components/screens/story-grade'
+import { BlanksView, GradeView } from '@/components/story-views'
 import { Button } from '@/components/ui/button'
-import { gradeAnswers } from '@/lib/grade'
-import { NEXT_REVIEW, REVIEW_BATCH_SIZE, REVIEW_DUE_TOTAL } from '@/lib/mock-data'
+import { gradeAnswer, joinInputs } from '@/lib/domain/grade'
+import { NEXT_REVIEW, REVIEW_BATCH_SIZE, REVIEW_DUE_TOTAL, REVIEW_ITEMS, REVIEW_SENTENCES } from '@/lib/mock-data'
 import type { ScreenProps } from '@/lib/screens'
 
-const SAMPLE_SUMMARY: ReviewSummary = { correct: 8, form: 1, differs: 1 }
+const SAMPLE_SUMMARY: ReviewSummary = { correct: 8, form: 1, different: 1 }
 
 function NothingDue({ go }: Pick<ScreenProps, 'go'>) {
   return (
@@ -59,7 +58,7 @@ export function ReviewStart({ go }: ScreenProps) {
 }
 
 export function ReviewStory({ go }: ScreenProps) {
-  const { due, batch, answers, setAnswer, finishBatch } = useReview()
+  const { due, batch, draft, setDraft, finishBatch } = useReview()
   const [graded, setGraded] = useState(false)
 
   if (due === 0) {
@@ -72,35 +71,42 @@ export function ReviewStory({ go }: ScreenProps) {
 
   const heading = `복습 대목 1/${batch === REVIEW_BATCH_SIZE ? 4 : 1}`
 
+  const passage = { heading, total: batch, items: REVIEW_ITEMS, sentences: REVIEW_SENTENCES }
   if (!graded) {
     return (
-      <BlanksView
-        srTitle="복습하기: 이야기 빈칸"
-        heading={heading}
-        total={batch}
-        answers={answers}
-        setAnswer={setAnswer}
-        onCheck={() => {
-          setGraded(true)
-          window.scrollTo({ top: 0 })
-        }}
-      />
+      <ScreenFrame srTitle="복습하기: 이야기 빈칸">
+        <BlanksView
+          {...passage}
+          done={0}
+          draft={draft}
+          setDraft={setDraft}
+          onCheck={() => {
+            setGraded(true)
+            window.scrollTo({ top: 0 })
+          }}
+        />
+      </ScreenFrame>
     )
   }
 
-  const results = gradeAnswers(answers)
+  const answers = REVIEW_ITEMS.map((item) => ({
+    input: joinInputs(draft.inputs[item.id] ?? []),
+    result: gradeAnswer(draft.inputs[item.id] ?? [], item),
+  }))
 
   return (
-    <GradeView
-      srTitle="복습하기: 채점"
-      heading={heading}
-      total={batch}
-      results={results}
-      onNext={() => {
-        finishBatch(results)
-        go('4-3')
-      }}
-    />
+    <ScreenFrame srTitle="복습하기: 채점">
+      <GradeView
+        {...passage}
+        done={answers.length}
+        answerOf={(item) => answers[REVIEW_ITEMS.indexOf(item)]}
+        nextLabel="다음 대목"
+        onNext={() => {
+          finishBatch(answers.map(({ result }) => result))
+          go('4-3')
+        }}
+      />
+    </ScreenFrame>
   )
 }
 
@@ -108,7 +114,7 @@ export function ReviewEnd({ go }: ScreenProps) {
   const { due, summary } = useReview()
   const shown = summary ?? SAMPLE_SUMMARY
   const remaining = summary ? due : REVIEW_DUE_TOTAL - REVIEW_BATCH_SIZE
-  const total = shown.correct + shown.form + shown.differs
+  const total = shown.correct + shown.form + shown.different
 
   return (
     <ScreenFrame srTitle="복습하기: 복습 끝">
@@ -120,7 +126,7 @@ export function ReviewEnd({ go }: ScreenProps) {
           </h2>
         </div>
         <p className="text-base">
-          맞음 {shown.correct}&nbsp;&nbsp; 형태만 확인 {shown.form}&nbsp;&nbsp; 원문과 다름 {shown.differs}
+          맞음 {shown.correct}&nbsp;&nbsp; 형태만 확인 {shown.form}&nbsp;&nbsp; 원문과 다름 {shown.different}
         </p>
         <p className="text-base">
           {remaining > 0

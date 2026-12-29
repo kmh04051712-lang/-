@@ -1,0 +1,207 @@
+import { addDays } from '@/lib/domain/dates'
+import { gradeAnswer, joinInputs } from '@/lib/domain/grade'
+import { locateParts, type TextRange } from '@/lib/domain/match'
+import type {
+  DateString,
+  MaterialExpression,
+  MaterialFile,
+  MaterialSentence,
+  PickBatch,
+  Story,
+  StoryAnswer,
+  StudyLogFile,
+  StudyRecord,
+  VocabFile,
+} from '@/lib/domain/types'
+
+/** 표현 문장의 앞뒤로 보여줄 문장 수 (W2) */
+const AROUND = 2
+
+/** 대목의 빈칸에 들어갈 표현. 원문 순서다. */
+export function storyItems({ expressions }: MaterialFile, { items, blanks, sentences }: Story): MaterialExpression[] {
+  const found = items
+    ? items.map((id) => expressions.find((item) => item.id === id))
+    : blanks.map((word) => expressions.find((item) => item.wordId === word && sentences.includes(item.sentence)))
+  return found.filter((item) => item !== undefined)
+}
+
+/** 한 묶음에서 만든 대목 */
+export const storiesOf = (material: MaterialFile, batch: PickBatch): Story[] =>
+  material.stories.filter((story) => {
+    const items = storyItems(material, story)
+    return items.length > 0 && items.every(({ id }) => batch.items.includes(id) || batch.met?.includes(id))
+  })
+
+/** 배우는 중인 표현을 이 부분에서 다시 만났는데 아직 이야기에 넣지 않은 것 (D22) */
+export function pendingMet({ expressions, batches }: MaterialFile, part: string): MaterialExpression[] {
+  const used = new Set(batches.flatMap(({ items, met }) => [...items, ...(met ?? [])]))
+  return expressions.filter((item) => item.part === part && item.wordId && !used.has(item.id))
+}
+
+/** 이 묶음에서 함께 풀 다시 만난 표현. 이야기를 시작하기 전에는 그 부분에 남은 것 모두다. */
+export const metOf = (material: MaterialFile, { met, part }: PickBatch): string[] =>
+  met ?? pendingMet(material, part).map(({ id }) => id)
+
+interface Placed {
+  item: MaterialExpression
+  /** sentences에서의 순서 */
+  at: number
+  ranges: TextRange[]
+}
+
+/** "배우기"를 누른 표현과 다시 만난 표현을 원문 순서로. 같은 표현은 처음 나온 문장에서만 푼다. */
+function placeLearned(material: MaterialFile, batch: PickBatch): Placed[] {
+  const { sentences, expressions } = material
+  const asked = new Set([...batch.items.filter((id) => batch.choices[id] === 'learn'), ...metOf(material, batch)])
+  const seen = new Set<string>()
+  return expressions
+    .filter(({ id, wordId }) => wordId && asked.has(id))
+    .flatMap((item) => {
+      const at = sentences.findIndex(({ id }) => id === item.sentence)
+      const ranges = at < 0 ? null : locateParts(sentences[at].text, item.parts)
+      return ranges ? [{ item, at, ranges }] : []
+    })
+    .sort((a, b) => a.at - b.at || a.ranges[0].start - b.ranges[0].start)
+    .filter(({ item }) => !seen.has(item.wordId!) && seen.add(item.wordId!))
+}
+
+const overlaps = (a: Placed, b: Placed) =>
+  a.at === b.at && a.ranges.some((x) => b.ranges.some((y) => x.start < y.end && y.start < x.end))
+
+/** 앞뒤 2문장까지. 퀴즈에서 뺀 문장 앞에서 멈춘다. */
+function around(sentences: MaterialSentence[], at: number): [number, number] {
+  let from = at
+  let to = at
+  while (from > 0 && at - from < AROUND && !sentences[from - 1].skip) from -= 1
+  while (to < sentences.length - 1 && to - at < AROUND && !sentences[to + 1].skip) to += 1
+  return [from, to]
+}
+
+/** 배울 표현이 나온 문장의 앞뒤를 묶고, 겹치면 잇는다 (W2). */
+export function buildStories(material: MaterialFile, batch: PickBatch): Story[] {
+  // 한 문장에서 빈칸이 겹치는 표현은 함께 풀 수 없어 다음 대목으로 미룬다 (D27).
+  const layers: Placed[][] = []
+  for (const placed of placeLearned(material, batch)) {
+    const free = layers.find((layer) => !layer.some((other) => overlaps(other, placed)))
+    if (free) free.push(placed)
+    else layers.push([placed])
+  }
+
+  const groups = layers.flatMap((layer) => {
+    const merged: { from: number; to: number; items: MaterialExpression[] }[] = []
+    for (const { item, at } of layer) {
+      const [from, to] = around(material.sentences, at)
+      const last = merged.at(-1)
+      if (last && from <= last.to) {
+        last.to = Math.max(last.to, to)
+        last.items.push(item)
+      } else merged.push({ from, to, items: [item] })
+    }
+    return merged
+  })
+  return groups
+    .sort((a, b) => a.from - b.from)
+    .map(({ from, to, items }) => ({
+      sentences: material.sentences.slice(from, to + 1).map(({ id }) => id),
+      blanks: items.map(({ wordId }) => wordId!),
+      items: items.map(({ id }) => id),
+      answers: {},
+      done: false,
+    }))
+}
+
+/**
+ * 묶음이 어디까지 왔는지.
+ * pick: 고르는 중, ready: 다 골라 이야기를 풀 차례, story: 푸는 중, done: 다 풂, known: 풀 빈칸이 없음
+ */
+export type BatchPhase = 'pick' | 'ready' | 'story' | 'done' | 'known'
+
+export function batchPhase(material: MaterialFile, batch: PickBatch): BatchPhase {
+  if (batch.items.some((id) => !(id in batch.choices))) return 'pick'
+  const stories = storiesOf(material, batch)
+  if (stories.length > 0) return stories.every(({ done }) => done) ? 'done' : 'story'
+  return placeLearned(material, batch).length > 0 ? 'ready' : 'known'
+}
+
+export const isUnfinished = (phase: BatchPhase): boolean => phase === 'pick' || phase === 'ready' || phase === 'story'
+
+/** 대목을 만들어 자료에 넣는다. 이미 만들었으면 그대로다. */
+export function startStories(material: MaterialFile, batch: PickBatch): MaterialFile {
+  if (batchPhase(material, batch) !== 'ready') return material
+  const met = metOf(material, batch)
+  return {
+    ...material,
+    batches: material.batches.map((item) => (item === batch && met.length > 0 ? { ...item, met } : item)),
+    stories: [...material.stories, ...buildStories(material, batch)],
+  }
+}
+
+/** 문장을 글과 빈칸으로 나눈다. 빈칸은 그 표현과, 그 표현의 몇 번째 칸인지다. */
+export type Segment = string | { item: MaterialExpression; part: number; text: string }
+
+export function toSegments({ id, text }: MaterialSentence, items: MaterialExpression[]): Segment[] {
+  const blanks = items
+    .filter(({ sentence }) => sentence === id)
+    .flatMap((item) => (locateParts(text, item.parts) ?? []).map((range, part) => ({ item, part, ...range })))
+    .sort((a, b) => a.start - b.start)
+  const segments: Segment[] = []
+  let from = 0
+  for (const { item, part, start, end } of blanks) {
+    if (start > from) segments.push(text.slice(from, start))
+    segments.push({ item, part, text: text.slice(start, end) })
+    from = end
+  }
+  if (from < text.length) segments.push(text.slice(from))
+  return segments
+}
+
+export interface StoryInput {
+  /** 표현(MaterialExpression.id)마다 칸의 순서대로 */
+  inputs: Record<string, string[]>
+  /** 힌트를 본 표현 */
+  hinted: string[]
+}
+
+export interface StudyState {
+  material: MaterialFile
+  vocab: VocabFile
+  studyLog: StudyLogFile
+}
+
+/**
+ * 대목 하나를 채점해 자료, 학습기록, 첫 복습일에 넣는다 (W3).
+ * 저장하다 끊겨 다시 불러도 기록이 두 번 남지 않는다.
+ */
+export function answerStory(now: StudyState, first: string, { inputs, hinted }: StoryInput, date: DateString): StudyState {
+  const story = now.material.stories.find((item) => !item.done && storyItems(now.material, item)[0]?.id === first)
+  if (!story) return now
+
+  const answers: Record<string, StoryAnswer> = {}
+  const records: StudyRecord[] = []
+  for (const item of storyItems(now.material, story)) {
+    const mine = inputs[item.id] ?? []
+    const result = gradeAnswer(mine, item)
+    answers[item.wordId!] = { input: joinInputs(mine), result }
+    records.push({ date, wordId: item.wordId!, quiz: 'story', result, hint: hinted.includes(item.id) })
+  }
+
+  const { records: old } = now.studyLog
+  const known = new Set(old.map((record) => JSON.stringify(record)))
+  const solved = new Set(old.map(({ wordId }) => wordId))
+  return {
+    material: {
+      ...now.material,
+      stories: now.material.stories.map((item) => (item === story ? { ...story, answers, done: true } : item)),
+    },
+    studyLog: { ...now.studyLog, records: [...old, ...records.filter((record) => !known.has(JSON.stringify(record)))] },
+    vocab: {
+      ...now.vocab,
+      // 첫 복습은 처음 푼 날의 다음 날이다. 전에 푼 적이 있으면 간격을 바꾸지 않는다 (R4, W8).
+      words: now.vocab.words.map((word) =>
+        word.wordId in answers && word.status === 'learning' && !solved.has(word.wordId)
+          ? { ...word, review: { interval: 1 as const, due: addDays(date, 1) } }
+          : word,
+      ),
+    },
+  }
+}

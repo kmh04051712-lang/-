@@ -1,6 +1,7 @@
 import { addDays } from '@/lib/domain/dates'
 import { hasForm, wordKey } from '@/lib/domain/match'
 import { splitSentences } from '@/lib/domain/sentences'
+import { batchPhase, isUnfinished } from '@/lib/domain/story'
 import {
   FILE_VERSION,
   type DateString,
@@ -43,7 +44,7 @@ export function textMaterial(text: string, title: string, addedAt: DateString): 
 export const wordsInText = ({ words }: VocabFile, sentences: MaterialSentence[]): VocabWord[] =>
   words.filter((word) => sentences.some(({ text }) => hasForm(text, [word.text, ...word.forms])))
 
-/** 아직 보여주지 않은 후보. 배우는 중인 표현을 다시 만난 것(wordId가 있음)은 세지 않는다 (W8). */
+/** 아직 보여주지 않은 후보. 배우는 중인 표현을 다시 만난 것(wordId가 있음)은 고르지 않고 바로 이야기에서 푼다 (D22). */
 export function remainingItems({ expressions, batches }: MaterialFile, part: string): string[] {
   const shown = new Set(batches.flatMap(({ items }) => items))
   return expressions.filter((item) => item.part === part && !item.wordId && !shown.has(item.id)).map(({ id }) => id)
@@ -111,10 +112,14 @@ export function addMoreExpressions(material: MaterialFile, part: string, { trans
   )
 }
 
-/** 멈춘 묶음이 있으면 그것, 없으면 마지막 묶음. 부분 번호를 주면 그 부분만 본다. */
-export function currentBatch({ batches }: MaterialFile, no?: string): PickBatch | undefined {
-  const mine = no === undefined ? batches : batches.filter(({ part }) => part === no)
-  return mine.find(({ items, choices }) => items.some((id) => !(id in choices))) ?? mine.at(-1)
+/** 고르다 멈춘 묶음, 이야기가 남은 묶음 순서로 찾고, 없으면 마지막 묶음. 부분 번호를 주면 그 부분만 본다. */
+export function currentBatch(material: MaterialFile, no?: string): PickBatch | undefined {
+  const mine = no === undefined ? material.batches : material.batches.filter(({ part }) => part === no)
+  return (
+    mine.find((batch) => batchPhase(material, batch) === 'pick') ??
+    mine.find((batch) => isUnfinished(batchPhase(material, batch))) ??
+    mine.at(-1)
+  )
 }
 
 /** 배우는 중인 표현을 이 자료에서 다시 만난 것 */

@@ -12,10 +12,6 @@ import { RequestErrors } from '@/components/screens/request-errors'
 import { ReviewEmpty, ReviewEnd, ReviewResume, ReviewStart, ReviewStory } from '@/components/screens/review'
 import { StartFirst } from '@/components/screens/start-first'
 import { StartReopen, StartUnsupported } from '@/components/screens/start-other'
-import { StoryBlanks } from '@/components/screens/story-blanks'
-import { StoryEmpty, AllKnown } from '@/components/screens/story-empty'
-import { StoryEnd } from '@/components/screens/story-end'
-import { StoryDiff, StoryGrade } from '@/components/screens/story-grade'
 import { StoryPick } from '@/components/screens/story-pick'
 import { VocabList } from '@/components/screens/vocab-list'
 import type { ScreenId, ScreenProps } from '@/lib/screens'
@@ -32,13 +28,8 @@ const SCREENS: Record<ScreenId, (props: ScreenProps) => ReactElement> = {
   '1-4': CutDialogues,
   '1-5': CutDialogues,
   '1-6': RequestErrors,
+  // 고르기, 이야기 빈칸, 채점, 끝은 저장된 상태에 따라 한 화면에서 이어진다.
   '2-1': StoryPick,
-  '2-2': StoryBlanks,
-  '2-3': StoryGrade,
-  '2-4': StoryDiff,
-  '2-5': StoryEnd,
-  '2-6': StoryEmpty,
-  '2-6a': AllKnown,
   '3-1': FilesList,
   '3-2': VocabList,
   '4-1': ReviewStart,

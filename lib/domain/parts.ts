@@ -2,6 +2,7 @@ import { MARGIN, spokenEnd, splitAtEdges, type DialogueSentence } from '@/lib/do
 import { partSentences } from '@/lib/domain/picking'
 import type { ReadRange } from '@/lib/domain/transcript'
 import type { CarriedSentence, MaterialFile, MaterialPart, MaterialSentence } from '@/lib/domain/types'
+import { batchPhase } from '@/lib/domain/story'
 import { formatTime, parseTime } from '@/lib/time'
 
 /** 한 부분의 최대 길이 (V1) */
@@ -317,8 +318,14 @@ export const hasUnfinished = ({ parts }: MaterialFile): boolean =>
   parts.length > 1 && parts.some(({ status }) => status === 'waiting' || status === 'transcribed')
 
 /** 화면 2에서 여는 부분. 고르다 멈춘 곳, 없으면 처음 끝난 곳이다. */
-export function defaultPart({ parts, batches }: MaterialFile): MaterialPart | undefined {
-  const stopped = batches.find(({ items, choices }) => items.some((id) => !(id in choices)))
+export function defaultPart(material: MaterialFile): MaterialPart | undefined {
+  const { parts, batches } = material
+  const phases = batches.map((batch) => ({ part: batch.part, phase: batchPhase(material, batch) }))
+  // 풀던 이야기가 있으면 그 부분부터 잇는다.
+  const stopped =
+    phases.find(({ phase }) => phase === 'story') ??
+    phases.find(({ phase }) => phase === 'pick') ??
+    phases.find(({ phase }) => phase === 'ready')
   return (
     parts.find(({ no }) => no === stopped?.part) ??
     parts.findLast(({ no }) => batches.some(({ part, items }) => part === no && items.length > 0)) ??

@@ -13,10 +13,13 @@ import { ResumeNotice } from '@/components/resume-notice'
 import { ScreenFrame } from '@/components/screen-frame'
 import { Segmented } from '@/components/segmented'
 import { TimeLink } from '@/components/time-link'
+import { StoryEnd, StoryPlay, useCurrentStory } from '@/components/screens/story-play'
+import { useStory } from '@/components/story-provider'
 import { Button } from '@/components/ui/button'
 import { analyzedMinutes, hasUnfinished, MAX_COPYRIGHT_BLOCKS } from '@/lib/domain/parts'
 import { currentBatch, metExpressions, partSentences, remainingItems } from '@/lib/domain/picking'
 import type { ExpressionKind, MaterialExpression, MaterialFile, MaterialSentence, PickChoice } from '@/lib/domain/types'
+import { batchPhase, isUnfinished, metOf, pendingMet } from '@/lib/domain/story'
 import { sceneUrl } from '@/lib/domain/video'
 import type { ScreenProps } from '@/lib/screens'
 
@@ -154,7 +157,18 @@ export function StoryPick({ go, openSettings }: ScreenProps) {
   const { meme } = useMeme()
 
   const long = (material?.parts.length ?? 0) > 1
-  const batch = material && part ? currentBatch(material, part.no) : undefined
+  const { graded, begin, saving, error: storyError } = useStory()
+  // 채점 결과를 보는 동안에는 그 대목의 묶음에 머문다.
+  const batch =
+    material && part
+      ? (material.batches.find((item) => item.part === part.no && graded !== null && [...item.items, ...(item.met ?? [])].includes(graded)) ??
+        currentBatch(material, part.no))
+      : undefined
+  const phase = material && batch ? batchPhase(material, batch) : null
+  // 다시 만난 표현은 고르지 않고 이번 이야기에서 함께 푼다 (D22).
+  const metCount = material && batch ? metOf(material, batch).length : 0
+  const current = useCurrentStory(material, batch)
+  const picking = phase !== 'story' && phase !== 'done'
   const items = (batch?.items ?? [])
     .map((id) => material?.expressions.find((item) => item.id === id))
     .filter((item) => item !== undefined)
@@ -168,7 +182,7 @@ export function StoryPick({ go, openSettings }: ScreenProps) {
   const mine = job?.fileName === fileName && job?.request?.kind !== 'include' ? job : null
   const nextPart = material?.parts.find(({ no }) => {
     const other = no === part?.no ? undefined : currentBatch(material, no)
-    return other?.items.some((id) => !(id in other.choices))
+    return other && isUnfinished(batchPhase(material, other))
   })
   const choices = batch?.choices ?? {}
   const learnCount = items.filter(({ id }) => choices[id] === 'learn').length
@@ -177,6 +191,49 @@ export function StoryPick({ go, openSettings }: ScreenProps) {
   const done = learnCount + knownCount
   const left = material && batch ? remainingItems(material, batch.part).length : 0
   const footer = meme('pickFooter')
+  // 남은 표현, 다음 부분, 새 자료 순서로 권한다 (W7).
+  const nextStep = batch ? (
+    <>
+      {left > 0 ? (
+        <Button
+          type="button"
+          onClick={() => {
+            void more(batch.part)
+            window.scrollTo({ top: 0 })
+          }}
+        >
+          {Math.min(left, 10)}개 더
+        </Button>
+      ) : phase === 'done' && material && pendingMet(material, batch.part).length > 0 ? (
+        <Button
+          type="button"
+          onClick={() => {
+            void more(batch.part)
+            window.scrollTo({ top: 0 })
+          }}
+        >
+          다시 만난 표현 {pendingMet(material, batch.part).length}개 풀기
+        </Button>
+      ) : nextPart ? (
+        <Button
+          type="button"
+          onClick={() => {
+            selectPart(nextPart.no)
+            window.scrollTo({ top: 0 })
+          }}
+        >
+          다음 부분 {nextPart.no}
+        </Button>
+      ) : (
+        <Button type="button" onClick={() => go('1-1')}>
+          새 자료 넣기
+        </Button>
+      )}
+      <Button type="button" variant="outline" onClick={() => go('3-1')}>
+        내 파일로 가기
+      </Button>
+    </>
+  ) : null
 
   return (
     <>
@@ -191,7 +248,7 @@ export function StoryPick({ go, openSettings }: ScreenProps) {
           <PartTabs material={material} selected={part.no} working={mine && running ? mine.part : null} onSelect={selectPart} />
         ) : null}
 
-        {material?.source.kind === 'video' && sentences.length > 0 ? (
+        {picking && material?.source.kind === 'video' && sentences.length > 0 ? (
           <p className="text-muted-foreground">
             {long && part?.topic ? `${part.topic}, ` : ''}
             {range?.from && range.to ? `${range.from} ~ ${range.to}, ` : ''}
@@ -199,7 +256,7 @@ export function StoryPick({ go, openSettings }: ScreenProps) {
           </p>
         ) : null}
 
-        {cuts.length > 0 ? (
+        {picking && cuts.length > 0 ? (
           <details key={part?.no} open={long} className="rounded-xl border bg-card px-6 py-4">
             <summary className="cursor-pointer">끊긴 대화 {cuts.length}개를 퀴즈에서 뺐어요</summary>
             <div className="mt-4 flex flex-col gap-4">
@@ -208,14 +265,20 @@ export function StoryPick({ go, openSettings }: ScreenProps) {
           </details>
         ) : null}
 
-        {met.length > 0 ? (
+        {picking && met.length > 0 ? (
           <p className="rounded-xl border bg-card px-6 py-4">
             배우는 중인 표현을 다시 만났어요: <strong lang="en">{met.map(({ text }) => text).join(', ')}</strong>. 새 문장을
-            단어장에 더했어요.
+            단어장에 더했고, 고르지 않아도 이야기에서 함께 풀어요.
           </p>
         ) : null}
 
-        {total === 0 ? (
+        {material && batch && current ? (
+          <StoryPlay material={material} current={current} />
+        ) : material && batch && phase === 'done' ? (
+          <StoryEnd material={material} batch={batch} actions={nextStep} />
+        ) : total === 0 && phase === 'ready' ? (
+          <p>새로 고를 표현은 없어요. 다시 만난 표현을 새 이야기에서 풀어 보세요.</p>
+        ) : total === 0 ? (
           <NothingToPick material={material} go={go} openSettings={openSettings} />
         ) : (
           <>
@@ -244,50 +307,42 @@ export function StoryPick({ go, openSettings }: ScreenProps) {
         )}
       </ScreenFrame>
 
-      {batch && total > 0 ? (
+      {batch && picking && (total > 0 || phase === 'ready') ? (
         <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-card">
           <div className="mx-auto flex min-h-16 w-full max-w-[880px] flex-col gap-2 px-6 py-3">
-            {pickError ? <p role="alert">{pickError}</p> : null}
+            {(pickError ?? storyError) ? <p role="alert">{pickError ?? storyError}</p> : null}
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
               {done < total ? (
                 <>
                   {footer ? <FooterLine text={footer} /> : <span />}
                   <p className="text-base font-medium">고를 것 {total - done}개 남음</p>
                 </>
+              ) : phase === 'ready' ? (
+                <>
+                  <p className="text-base">
+                    {[learnCount > 0 ? `배우기 ${learnCount}개` : '', metCount > 0 ? `다시 만난 표현 ${metCount}개` : '']
+                      .filter(Boolean)
+                      .join(', ')}
+                    를 이야기에서 풀어요. 시작하면 고른 것을 바꿀 수 없어요.
+                  </p>
+                  <Button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => {
+                      void begin(batch.part)
+                      window.scrollTo({ top: 0 })
+                    }}
+                  >
+                    이야기 풀기
+                  </Button>
+                </>
               ) : (
                 <>
-                  {/* 이야기 빈칸은 스프린트 7에서 붙인다. */}
-                  <p className="text-base">고른 표현을 단어장에 저장했어요. 이야기 빈칸은 아직 준비 중이에요.</p>
-                  <div className="flex gap-3">
-                    <Button type="button" variant="outline" onClick={() => go('3-2')}>
-                      단어장 보기
-                    </Button>
-                    {left > 0 ? (
-                      <Button
-                        type="button"
-                        onClick={() => {
-                          void more(batch.part)
-                          window.scrollTo({ top: 0 })
-                        }}
-                      >
-                        {Math.min(left, 10)}개 더
-                      </Button>
-                    ) : nextPart ? (
-                      <Button
-                        type="button"
-                        onClick={() => {
-                          selectPart(nextPart.no)
-                          window.scrollTo({ top: 0 })
-                        }}
-                      >
-                        부분 {nextPart.no} 고르기
-                      </Button>
-                    ) : (
-                      <Button type="button" onClick={() => go('1-1')}>
-                        새 자료 넣기
-                      </Button>
-                    )}
+                  <div>
+                    {meme('allKnown') ? <p className="font-semibold">{meme('allKnown')}</p> : null}
+                    <p>{total}개 모두 아는 표현이라 이야기는 건너뛸게요.</p>
                   </div>
+                  <div className="flex flex-wrap gap-3">{nextStep}</div>
                 </>
               )}
             </div>

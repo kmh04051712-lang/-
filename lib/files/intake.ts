@@ -17,12 +17,14 @@ import {
   addExtraction,
   addMoreExpressions,
   choose,
+  currentBatch,
   linkMet,
   partSentences,
   quizSentences,
   textMaterial,
   wordsInText,
 } from '@/lib/domain/picking'
+import { answerStory, startStories, type StoryInput } from '@/lib/domain/story'
 import type { DateString, DialogueCut, MaterialFile, MaterialSentence, PickChoice } from '@/lib/domain/types'
 import { allSentences, type ReadRange } from '@/lib/domain/transcript'
 import { parseVideoId } from '@/lib/domain/youtube'
@@ -261,4 +263,20 @@ export const savePick = (store: NotebookStore, fileName: string, id: string, cho
   store.update((notebook) => {
     const next = choose({ vocab: notebook.vocab, material: need(notebook, fileName) }, fileName, id, choice, date)
     return { vocab: next.vocab, material: { fileName, material: next.material } }
+  })
+
+/** 다 고른 묶음의 대목을 만들어 저장한다. AI를 부르지 않는다 (W2). */
+export const saveStories = (store: NotebookStore, fileName: string, part: string) =>
+  store.update((notebook) => {
+    const material = need(notebook, fileName)
+    const batch = currentBatch(material, part)
+    return batch ? { material: { fileName, material: startStories(material, batch) } } : {}
+  })
+
+/** 대목 하나의 답을 채점해 저장한다 (W3). first는 그 대목의 첫 표현이다. */
+export const saveAnswers = (store: NotebookStore, fileName: string, first: string, input: StoryInput, date: DateString) =>
+  store.update((notebook) => {
+    const { vocab, studyLog } = notebook
+    const next = answerStory({ vocab, studyLog, material: need(notebook, fileName) }, first, input, date)
+    return { vocab: next.vocab, studyLog: next.studyLog, material: { fileName, material: next.material } }
   })

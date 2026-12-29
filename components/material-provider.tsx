@@ -69,6 +69,8 @@ interface MaterialContextValue {
   /** 화면 2에서 여는 부분 */
   part: MaterialPart | undefined
   selectPart: (no: string) => void
+  /** 묶음이나 이야기가 끝나도 지금 자료와 부분에 머문다. */
+  stay: () => void
   /** 그 부분만 실패한 이유. 앱을 닫으면 잊는다. */
   failureOf: (no: string) => JobError | null
   pickError: string | null
@@ -289,16 +291,19 @@ export function MaterialProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  const stay = useCallback(() => {
+    setSelected(fileName)
+    setChosenPart(partNo)
+  }, [fileName, partNo])
+
   const pick = useCallback(
     (id: string, choice: PickChoice) =>
       saving(() => {
         if (!store || !fileName) return
-        setSelected(fileName)
-        // 다 골라도 다른 부분으로 넘어가지 않게 지금 부분에 머문다.
-        setChosenPart(partNo)
+        stay()
         return savePick(store, fileName, id, choice, today())
       }),
-    [saving, store, fileName, partNo],
+    [saving, store, fileName, stay],
   )
 
   const more = useCallback(
@@ -325,6 +330,7 @@ export function MaterialProvider({ children }: { children: ReactNode }) {
       material,
       part,
       selectPart: setChosenPart,
+      stay,
       failureOf,
       pickError,
       select,
@@ -347,6 +353,7 @@ export function MaterialProvider({ children }: { children: ReactNode }) {
       fileName,
       material,
       part,
+      stay,
       failureOf,
       pickError,
       select,

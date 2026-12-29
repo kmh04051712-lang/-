@@ -122,11 +122,12 @@ const material = shape({
       reason: text,
     }),
   ),
-  batches: list(shape({ part: text, items: list(text), choices: map(oneOf('learn', 'known')) })),
+  batches: list(shape({ part: text, items: list(text), choices: map(oneOf('learn', 'known')), met: maybe(list(text)) })),
   stories: list(
     shape({
       sentences: list(whole),
       blanks: list(text),
+      items: maybe(list(text)),
       answers: map(shape({ input: text, result, diffNote: maybe(text) })),
       done: flag,
     }),

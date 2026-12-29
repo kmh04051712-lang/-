@@ -105,6 +105,8 @@ export interface PickBatch {
   items: string[]
   /** 아직 고르지 않은 표현은 없다. */
   choices: Record<string, PickChoice>
+  /** 이 묶음의 이야기에서 함께 푸는, 다시 만난 표현. 고르지 않으므로 items에 넣지 않는다 (D22). */
+  met?: string[]
 }
 
 export interface StoryAnswer {
@@ -119,6 +121,8 @@ export interface Story {
   sentences: number[]
   /** 표현 번호 */
   blanks: string[]
+  /** blanks와 같은 순서의 MaterialExpression.id. 같은 표현이 다시 나와도 어느 문장의 빈칸인지 가린다 (D27). */
+  items?: string[]
   /** 표현 번호마다 하나. 아직 풀지 않은 표현은 없다. */
   answers: Record<string, StoryAnswer>
   done: boolean
