@@ -12,6 +12,10 @@ export function addDays(date: DateString, days: number): DateString {
   return next.toISOString().slice(0, 10)
 }
 
+/** from부터 to까지 지난 날 수. 시계가 어긋나 거꾸로면 0이다. */
+export const daysBetween = (from: DateString, to: DateString): number =>
+  Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000))
+
 /** 하루 한도가 풀리는 때(미국 태평양 시간 자정)의 한국 시간. 서머타임이면 오후 4시, 아니면 오후 5시 */
 export function quotaResetHour(now = new Date()): 4 | 5 {
   const zone = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', timeZoneName: 'shortOffset' })

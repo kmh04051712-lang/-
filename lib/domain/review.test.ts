@@ -11,6 +11,7 @@ import {
   nextReviewDay,
   openReview,
   reviewPassages,
+  sinceReview,
   startReview,
   type ReviewState,
 } from '@/lib/domain/review'
@@ -55,6 +56,35 @@ function solve(now: ReviewState & { review: ReviewFile }, typed: Record<string, 
   return { ...now, ...answerReview(now, items, { inputs, hinted }, DAY) }
 }
 const ids = (passages: { items: { id: string }[] }[]) => passages.map(({ items }) => items.map(({ id }) => id))
+
+describe('마지막 복습부터 지난 날 (D38)', () => {
+  const record = (date: string, change = {}) => ({ date, wordId: 'word1-1', quiz: 'review' as const, result: 'correct' as const, hint: false, ...change })
+  const at = (records: ReturnType<typeof record>[], date = DAY) => {
+    const now = { ...state([word(1, DAY)], [[1]]), studyLog: { version: 1, records } }
+    return { now: begin(now), since: sinceReview(begin(now), 'word1-1', date) }
+  }
+
+  it('가장 늦은 복습부터 세고, 이야기와 다른 표현의 기록은 세지 않는다', () => {
+    const records = [record('2027-01-07'), record('2027-01-03'), record('2027-01-09', { quiz: 'story' }), record('2027-01-09', { wordId: 'word2-1' })]
+    expect(at(records).since).toEqual({ kind: 'reviewed', days: 3 })
+    expect(at([record(DAY)]).since).toEqual({ kind: 'reviewed', days: 0 })
+    expect(at([record('2026-12-31')]).since).toEqual({ kind: 'reviewed', days: 10 })
+  })
+
+  it('복습한 적이 없으면 배운 날부터 센다', () => {
+    expect(at([]).since).toEqual({ kind: 'learned', days: 9 })
+    expect(sinceReview(state([word(1, DAY, { learnedAt: undefined })]), 'word1-1', DAY)).toBeUndefined()
+  })
+
+  it('채점한 뒤에도 풀기 전과 같다', () => {
+    const { now } = at([record('2027-01-07')])
+    const solved = solve(now)
+    expect(solved.studyLog.records).toHaveLength(2)
+    expect(sinceReview(solved, 'word1-1', DAY)).toEqual({ kind: 'reviewed', days: 3 })
+    const { logFrom: _, ...old } = solved.review
+    expect(sinceReview({ ...solved, review: old }, 'word1-1', DAY)).toEqual({ kind: 'reviewed', days: 3 })
+  })
+})
 
 describe('복습 간격 (R4)', () => {
   const longer: Record<ReviewInterval, ReviewInterval> = { 1: 3, 3: 7, 7: 14, 14: 30, 30: 30 }

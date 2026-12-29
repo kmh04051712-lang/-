@@ -3,11 +3,10 @@ import { Input } from '@/components/ui/input'
 
 interface LinkFieldProps {
   value: string
-  onChange?: (value: string) => void
-  readOnly?: boolean
+  onChange: (value: string) => void
 }
 
-export function LinkField({ value, onChange, readOnly }: LinkFieldProps) {
+export function LinkField({ value, onChange }: LinkFieldProps) {
   const id = useId()
 
   return (
@@ -20,8 +19,7 @@ export function LinkField({ value, onChange, readOnly }: LinkFieldProps) {
         type="url"
         inputMode="url"
         value={value}
-        readOnly={readOnly}
-        onChange={(event) => onChange?.(event.target.value)}
+        onChange={(event) => onChange(event.target.value)}
       />
     </div>
   )

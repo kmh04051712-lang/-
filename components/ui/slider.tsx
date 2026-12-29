@@ -7,8 +7,10 @@ function Slider({
   value,
   min = 0,
   max = 100,
+  thumbLabels,
+  valueText,
   ...props
-}: SliderPrimitive.Root.Props) {
+}: SliderPrimitive.Root.Props & { thumbLabels?: string[]; valueText?: (value: number) => string }) {
   const _values = Array.isArray(value)
     ? value
     : Array.isArray(defaultValue)
@@ -40,6 +42,8 @@ function Slider({
           <SliderPrimitive.Thumb
             data-slot="slider-thumb"
             key={index}
+            getAriaLabel={thumbLabels ? () => thumbLabels[index] : undefined}
+            getAriaValueText={valueText ? (_, now) => valueText(now) : undefined}
             className="relative block size-6 shrink-0 rounded-full border-2 border-primary bg-card select-none after:absolute after:-inset-2 disabled:pointer-events-none disabled:opacity-50"
           />
         ))}

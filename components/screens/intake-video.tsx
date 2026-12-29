@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useRef } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { IntakeTabs } from '@/components/intake-tabs'
 import { JobRunning } from '@/components/job-notice'
 import { LinkField } from '@/components/link-field'
@@ -13,8 +13,11 @@ import { ScreenFrame } from '@/components/screen-frame'
 import { Reading } from '@/components/screens/reading'
 import { Input } from '@/components/ui/input'
 import { Slider } from '@/components/ui/slider'
+import { VideoPreview } from '@/components/video-preview'
+import { rangeBar } from '@/lib/domain/player'
 import { parseSpokenTime } from '@/lib/domain/transcript'
 import { MAX_PART_SECONDS, MAX_VIDEO_SECONDS, readVideoForm } from '@/lib/domain/video'
+import { parseVideoId } from '@/lib/domain/youtube'
 import { findMaterial } from '@/lib/files/intake'
 import type { ScreenProps } from '@/lib/screens'
 import { formatTime } from '@/lib/time'
@@ -23,6 +26,8 @@ export function IntakeVideo({ go, openSettings }: ScreenProps) {
   const id = useId()
   const { video, setVideo, job, running, select, start, extractAgain, dismiss } = useMaterial()
   const { opened } = useNotebook()
+  // 유튜브 플레이어가 알려 준 영상 길이. 못 읽었으면 0
+  const [length, setLength] = useState<{ videoId: string; seconds: number } | null>(null)
   const shown = useRef(true)
   useEffect(() => {
     shown.current = true
@@ -69,7 +74,11 @@ export function IntakeVideo({ go, openSettings }: ScreenProps) {
   const linkProblem = !form.ok && form.at === 'link' ? form.reason : null
   const from = parseSpokenTime(video.start)
   const to = parseSpokenTime(video.end)
+  const videoId = parseVideoId(video.link)
+  const seconds = videoId && length?.videoId === videoId ? length.seconds : null
   const ordered = from !== null && to !== null && to > from
+
+  const bar = ordered && seconds ? rangeBar(from, to, seconds) : null
 
   const onSlide = (value: number | readonly number[]) => {
     if (typeof value === 'number') return
@@ -101,6 +110,10 @@ export function IntakeVideo({ go, openSettings }: ScreenProps) {
       <p role="status" className="text-base empty:hidden">
         {linkProblem}
       </p>
+      {/* 길이를 못 읽으면 볼 수 없는 영상일 때가 많아 미리 보기도 뺀다. */}
+      {videoId && seconds !== 0 ? (
+        <VideoPreview key={videoId} videoId={videoId} onLength={(found) => setLength({ videoId, seconds: found })} />
+      ) : null}
 
       <section aria-labelledby={`${id}-range`} className="flex flex-col gap-4 rounded-xl border bg-card p-6">
         <h2 id={`${id}-range`} className="text-base font-bold">
@@ -118,21 +131,22 @@ export function IntakeVideo({ go, openSettings }: ScreenProps) {
         <p id={`${id}-range-problem`} role="status" className="text-base font-medium empty:hidden">
           {rangeProblem}
         </p>
-        {/* 눈금을 영상 길이에 맞추는 것은 스프린트 10에서 한다 (D7). */}
-        {ordered && to <= MAX_VIDEO_SECONDS ? (
+        {bar && seconds ? (
           <div className="px-3 pt-2">
             <Slider
               min={0}
-              max={MAX_VIDEO_SECONDS}
-              step={10}
+              max={bar.max}
+              step={bar.step}
               minStepsBetweenValues={1}
-              value={[from, to]}
+              value={bar.value}
               onValueChange={onSlide}
               aria-label="구간"
+              thumbLabels={['시작', '끝']}
+              valueText={formatTime}
             />
             <div className="mt-2 flex justify-between text-base text-muted-foreground">
-              <span>0분</span>
-              <span>60분</span>
+              <span>0:00</span>
+              <span>{formatTime(seconds)}</span>
             </div>
           </div>
         ) : null}

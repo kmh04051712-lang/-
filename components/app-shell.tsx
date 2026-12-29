@@ -8,7 +8,6 @@ import { CutDialogues } from '@/components/screens/cut-dialogues'
 import { FilesList } from '@/components/screens/files-list'
 import { IntakeText } from '@/components/screens/intake-text'
 import { IntakeVideo } from '@/components/screens/intake-video'
-import { RequestErrors } from '@/components/screens/request-errors'
 import { Review } from '@/components/screens/review'
 import { StartFirst } from '@/components/screens/start-first'
 import { StartReopen, StartUnsupported } from '@/components/screens/start-other'
@@ -22,12 +21,8 @@ const SCREENS: Record<ScreenId, (props: ScreenProps) => ReactElement> = {
   '0-3': () => <StartUnsupported />,
   '1-1': IntakeText,
   '1-2': IntakeVideo,
-  // 읽는 중과 실패는 넣기 화면 안에서 보여준다.
-  '1-3': IntakeVideo,
-  // 끊긴 쪽과 길이에 따라 내용만 바뀐다.
+  // 읽는 중과 실패는 넣기 화면 안에서 보여주고, 끊긴 대화는 쪽과 길이에 따라 내용만 바뀐다.
   '1-4': CutDialogues,
-  '1-5': CutDialogues,
-  '1-6': RequestErrors,
   // 고르기, 이야기 빈칸, 채점, 끝은 저장된 상태에 따라 한 화면에서 이어진다.
   '2-1': StoryPick,
   '3-1': FilesList,

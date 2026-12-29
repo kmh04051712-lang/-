@@ -1,4 +1,4 @@
-import { addDays } from '@/lib/domain/dates'
+import { addDays, daysBetween } from '@/lib/domain/dates'
 import { gradeAnswer, joinInputs } from '@/lib/domain/grade'
 import { locateParts } from '@/lib/domain/match'
 import { castOf } from '@/lib/domain/speakers'
@@ -76,6 +76,22 @@ export function nextReviewDay({ words }: VocabFile, date: DateString): { date: D
     .flatMap(({ review }) => (review && review.due > date ? [review.due] : []))
     .sort()
   return days.length > 0 ? { date: days[0], count: days.filter((day) => day === days[0]).length } : undefined
+}
+
+/**
+ * 마지막으로 복습한 지 며칠인지. 복습한 적이 없으면 배운 지 며칠인지다 (D38).
+ * 지금 묶음에서 푼 것은 세지 않아, 채점한 뒤에도 풀기 전과 같은 값이 나온다.
+ */
+export function sinceReview(
+  { vocab, studyLog: { records }, review }: Pick<ReviewState, 'vocab' | 'studyLog' | 'review'>,
+  wordId: string,
+  date: DateString,
+): { kind: 'reviewed' | 'learned'; days: number } | undefined {
+  const before = review?.logFrom === undefined ? records.filter((record) => !review || record.date < review.startedAt) : records.slice(0, review.logFrom)
+  const last = before.filter((record) => record.wordId === wordId && record.quiz === 'review').map((record) => record.date).sort().at(-1)
+  if (last) return { kind: 'reviewed', days: daysBetween(last, date) }
+  const learned = vocab.words.find((word) => word.wordId === wordId)?.learnedAt
+  return learned ? { kind: 'learned', days: daysBetween(learned, date) } : undefined
 }
 
 /** 복습할 대목 하나. 표현의 id는 표현 번호(wordId)다. */

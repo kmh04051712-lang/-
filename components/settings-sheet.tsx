@@ -39,11 +39,10 @@ function Section({ id, title, children }: { id: string; title: string; children:
 
 export function SettingsSheet({ open, onOpenChange, onFolder }: SettingsSheetProps) {
   const uid = useId()
-  const { level: memeLevel, setLevel: setMemeLevel } = useMeme()
+  const { level: memeLevel } = useMeme()
   const { opened, store, apiKey, changeKey, choose, open: openFolder } = useNotebook()
   const { running } = useMaterial()
   const settings = opened?.notebook.settings
-  // 밈 농도의 저장은 스프린트 10에서 붙인다 (S6).
   const [saveError, setSaveError] = useState<string | null>(null)
   const [editingKey, setEditingKey] = useState(false)
   const [keyText, setKeyText] = useState('')
@@ -207,7 +206,7 @@ export function SettingsSheet({ open, onOpenChange, onFolder }: SettingsSheetPro
             <RadioGroup
               aria-labelledby={`${uid}-meme`}
               value={memeLevel}
-              onValueChange={(value) => setMemeLevel(value as MemeLevel)}
+              onValueChange={(value) => void save({ memeLevel: value as MemeLevel })}
             >
               {MEME_LEVELS.map((item) => (
                 <RadioOption key={item.value} value={item.value} label={item.label} hint={item.hint} />

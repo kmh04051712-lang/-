@@ -50,6 +50,8 @@ interface BlanksViewProps extends PassageProps, HeadingProps {
   onCheck: () => void
   busy?: boolean
   error?: string | null
+  /** 마지막으로 복습한 지 며칠인지. 복습에만 있다 (D38). */
+  sinceOf?: (item: MaterialExpression) => string | null
 }
 
 /** 빈칸을 단어마다 나눈다. part는 그 표현의 몇 번째 단어인지가 된다. */
@@ -101,6 +103,7 @@ export function BlanksView({
   onCheck,
   busy = false,
   error,
+  sinceOf,
 }: BlanksViewProps) {
   const [focused, setFocused] = useState<string | null>(null)
   const passage = useRef<HTMLElement>(null)
@@ -191,7 +194,10 @@ export function BlanksView({
 
       {current ? (
         <section aria-label="힌트" className="flex flex-col gap-3 rounded-xl border bg-card p-6">
-          <h3 className="text-base font-bold">지금 칸의 힌트</h3>
+          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+            <h3 className="text-base font-bold">지금 칸의 힌트</h3>
+            {sinceOf?.(current) ? <p className="text-muted-foreground">{sinceOf(current)}</p> : null}
+          </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-3" aria-live="polite">
             <Button
               type="button"
@@ -327,6 +333,7 @@ function ResultCard({
   diff,
   usage,
   asking = false,
+  since,
   onAccept,
 }: {
   item: MaterialExpression
@@ -340,6 +347,7 @@ function ResultCard({
   usage?: ReactNode
   /** 자세한 설명을 만드는 중인지 */
   asking?: boolean
+  since?: string | null
   /** 오타를 정답으로 처리하거나 되돌린다. 없으면 버튼을 뺀다. */
   onAccept?: (accept: boolean) => void
 }) {
@@ -365,6 +373,7 @@ function ResultCard({
           <SpeakButton text={item.text} />
           <span>{item.meaning}</span>
           {met ? <span className="text-muted-foreground">다시 만난 표현</span> : null}
+          {since ? <span className="text-muted-foreground">{since}</span> : null}
         </p>
         {answer.result === 'correct' ? (
           <>
@@ -431,11 +440,12 @@ interface ResultsProps extends PassageProps {
   /** 자세한 설명이 없는 표현에 보여줄 것 */
   usageFor?: (item: MaterialExpression) => ReactNode
   isAsking?: (item: MaterialExpression) => boolean
+  sinceOf?: (item: MaterialExpression) => string | null
   onAccept?: (item: MaterialExpression, accept: boolean) => void
 }
 
 /** 채점한 표현과, 빈칸을 채운 대목과 해석 (2-3) */
-export function StoryResults({ sentences, items, cast = [], answerOf, isMet, diffFor, usageFor, isAsking, onAccept }: ResultsProps) {
+export function StoryResults({ sentences, items, cast = [], answerOf, isMet, diffFor, usageFor, isAsking, sinceOf, onAccept }: ResultsProps) {
   return (
     <>
       <div className="flex flex-col gap-4">
@@ -451,6 +461,7 @@ export function StoryResults({ sentences, items, cast = [], answerOf, isMet, dif
               diff={diffFor?.(item)}
               usage={usageFor?.(item)}
               asking={isAsking?.(item)}
+              since={sinceOf?.(item)}
               onAccept={onAccept && ((accept) => onAccept(item, accept))}
             />
           ) : null

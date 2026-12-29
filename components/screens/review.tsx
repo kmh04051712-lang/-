@@ -21,6 +21,7 @@ import {
   reviewPassages,
   reviewSummary,
   savedDiff,
+  sinceReview,
   type ReviewPassage,
 } from '@/lib/domain/review'
 import type { ReviewFile } from '@/lib/domain/types'
@@ -28,6 +29,14 @@ import type { Notebook } from '@/lib/files/notebook'
 import type { ScreenProps } from '@/lib/screens'
 
 const dayText = (date: string) => `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일`
+
+/** 마지막 복습부터 지난 날 (D38) */
+function sinceText(since: ReturnType<typeof sinceReview>): string | null {
+  if (!since) return null
+  const { kind, days } = since
+  if (kind === 'learned') return days === 0 ? '첫 복습 · 오늘 배웠어요' : `첫 복습 · 배운 지 ${days}일 됐어요`
+  return days === 0 ? '오늘 이미 복습했어요' : `복습한 지 ${days}일 됐어요`
+}
 
 /** 배우는 중인 표현이 하나도 없을 때 (4-4) */
 function NothingToReview({ go }: Pick<ScreenProps, 'go'>) {
@@ -116,6 +125,7 @@ function Play({ notebook, review, passages, go, openSettings }: PlayProps) {
   const { items, sentences, cast, origins } = passage
   const at = passages.findIndex((other) => other.items.some(({ id }) => id === items[0].id))
   const view = {
+    sinceOf: ({ id }: { id: string }) => sinceText(sinceReview(notebook, id, review.answers[id]?.date ?? today())),
     cast,
     items,
     sentences,
