@@ -132,7 +132,7 @@ function ownSentences(material: MaterialFile, no: string, heard: DialogueSentenc
 }
 
 /**
- * AI가 부분의 앞머리를 건너뛰었는지 (D23). 앞 부분을 읽을 때 여기에 말이 있는 것을 이미 들었는데,
+ * AI가 부분의 앞머리를 건너뛰었는지 (D25). 앞 부분을 읽을 때 여기에 말이 있는 것을 이미 들었는데,
  * 이번에는 한참 뒤부터 받아썼으면 그 사이가 빠진 것이다.
  */
 export function skipsOpening(material: MaterialFile, no: string, heard: DialogueSentence[]): boolean {
