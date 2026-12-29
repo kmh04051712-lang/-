@@ -5,7 +5,7 @@ import type { VocabFile } from '@/lib/domain/types'
 import { FakeDirectory } from '@/lib/files/fake-folder'
 import { NotebookFolder } from '@/lib/files/folder'
 import { parseMaterial, parseVocab, toJson } from '@/lib/files/format'
-import { extractInto, findMaterial, savePick, saveText, saveVideo } from '@/lib/files/intake'
+import { extractInto, findMaterial, includeInto, savePick, saveText, saveVideo } from '@/lib/files/intake'
 import { readNotebook } from '@/lib/files/notebook'
 import { NotebookStore } from '@/lib/files/store'
 
@@ -231,5 +231,91 @@ describe('영상 넣기', () => {
     const { disk, store } = await start()
     await expect(saveVideo(store, VIDEO, DAY, options(answer(value)))).rejects.toMatchObject({ kind })
     expect(disk.directories.has('자료')).toBe(false)
+  })
+})
+
+describe('끊긴 대화', () => {
+  const VIDEO = { videoId: 'jNQXAC9IVRw', from: 180, to: 780 }
+  const NAME = '2026-12-29_막차 이야기.json'
+  const say = (time: string, text: string) => ({ time, text, clear: true })
+  const heard = {
+    dialogues: [
+      { topic: '막차 이야기', sentences: [...Array(20)].map((_, i) => say(`${3 + Math.floor(i / 2)}:${i % 2 ? '35' : '05'}`, 'It turned out fine.')) },
+      { topic: '집에 갈 방법', sentences: [say('12:45', "We'll figure something out."), say('13:10', 'We ended up laughing.')] },
+      { topic: '다음 날', sentences: [say('13:20', 'We gave up.')] },
+    ],
+  }
+  /** 받은 요청을 적어 두고 차례로 답한다. */
+  const answers = (...values: unknown[]) =>
+    vi.fn(async (_url: unknown, _init?: RequestInit) => {
+      const events = [
+        { event_type: 'step.delta', delta: { type: 'text', text: JSON.stringify(values.shift()) } },
+        { event_type: 'interaction.completed', interaction: { status: 'completed' } },
+      ]
+      return new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(''))
+    })
+  const asked = (call: unknown[]) => {
+    const { input } = JSON.parse(String((call[1] as RequestInit).body))
+    return input[0].type === 'video' ? input[0].processing : JSON.parse(input[1].text).sentences.map(({ id }: { id: number }) => id)
+  }
+  const ko = (...ids: number[]) => ids.map((id) => ({ id, ko: `해석 ${id}` }))
+  const first = Array.from({ length: 20 }, (_, i) => i + 1)
+
+  async function cutVideo() {
+    const { store } = await start()
+    const fetchImpl = answers(
+      heard,
+      // 뺀 문장(21)의 표현을 답해도 받지 않는다.
+      { translations: ko(...first), expressions: [expression(1, 'turn out', ['turned out']), expression(21, 'figure out', ['figure', 'out'])] },
+      { translations: ko(21, 22), expressions: [expression(21, 'figure out', ['figure', 'out']), expression(22, 'end up', ['ended up'])] },
+    )
+    await saveVideo(store, VIDEO, DAY, options(fetchImpl))
+    await extractInto(store, NAME, DAY, options(fetchImpl))
+    return { store, fetchImpl, now: () => findMaterial(store.notebook, NAME)! }
+  }
+
+  it('앞뒤 1분씩 더 읽고, 뺀 문장은 AI에 보내지도 퀴즈에 넣지도 않는다', async () => {
+    const { fetchImpl, now } = await cutVideo()
+    expect(asked(fetchImpl.mock.calls[0])).toMatchObject({ start_offset: '120s', end_offset: '840s' })
+    expect(asked(fetchImpl.mock.calls[1])).toEqual(first)
+    expect(now().expressions.map(({ text }) => text)).toEqual(['turn out'])
+    expect(now().cuts).toMatchObject([{ side: 'end', start: '12:45', end: '13:12', excluded: { from: '12:45', to: '13:00' } }])
+    expect(now().read).toEqual({ from: '2:00', to: '14:00' })
+  })
+
+  it('포함하기는 그 대화만 요청 1번으로 더하고, 고른 것을 지킨다', async () => {
+    const { store, fetchImpl, now } = await cutVideo()
+    await savePick(store, NAME, 'x1', 'learn', DAY)
+    await includeInto(store, NAME, 'end', DAY, options(fetchImpl))
+    expect(fetchImpl).toHaveBeenCalledTimes(3)
+    expect(asked(fetchImpl.mock.calls[2])).toEqual([21, 22])
+    expect(now()).toMatchObject({ range: { from: '3:00', to: '13:12' }, cuts: [], batches: [{ items: ['x1'], choices: { x1: 'learn' } }] })
+    expect(remainingItems(now(), '1')).toEqual(['x2', 'x3'])
+    expect(now().sentences.at(-1)?.skip).toBe('outside')
+    // 이미 포함했으면 다시 부르지 않는다.
+    await includeInto(store, NAME, 'end', DAY, options(fetchImpl))
+    expect(fetchImpl).toHaveBeenCalledTimes(3)
+  })
+
+  it('고르기 전에 포함하면 처음 10개에 함께 나온다', async () => {
+    const { store, fetchImpl, now } = await cutVideo()
+    await includeInto(store, NAME, 'end', DAY, options(fetchImpl))
+    expect(currentBatch(now())?.items).toEqual(['x1', 'x2', 'x3'])
+  })
+
+  it('포함하기가 실패하면 아무것도 바뀌지 않는다', async () => {
+    const { store, now } = await cutVideo()
+    const before = now()
+    await expect(includeInto(store, NAME, 'end', DAY, options(async () => new Response(null, { status: 401 })))).rejects.toMatchObject({ kind: 'key' })
+    expect(now()).toEqual(before)
+  })
+
+  it('빼고 남는 것이 없거나 구간에 말이 없으면 표현을 뽑지 않고 알린다', async () => {
+    const { store } = await start()
+    const long = { dialogues: [{ topic: 't', sentences: ['2:01', '2:31', '3:01', '3:31', '4:01', '4:31', '5:01', '5:28'].map((time) => say(time, 'We left.')) }] }
+    await expect(saveVideo(store, { ...VIDEO, to: 270 }, DAY, options(answers(long)))).rejects.toMatchObject({ kind: 'nothingLeft' })
+    const early = { dialogues: [{ topic: 't', sentences: [say('2:10', 'We left.')] }] }
+    await expect(saveVideo(store, VIDEO, DAY, options(answers(early)))).rejects.toMatchObject({ kind: 'range' })
+    expect(store.notebook.materials).toEqual([])
   })
 })

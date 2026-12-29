@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { Fish, FishBubbles, staticFish } from '@/components/fish'
+import { CUT_NONE_FISH, Fish, FishBubbles, staticFish } from '@/components/fish'
 import { useMaterial, type Job, type JobError } from '@/components/material-provider'
 import { useMeme } from '@/components/meme-provider'
 import { Notice } from '@/components/notice'
@@ -74,6 +74,13 @@ function errorCopy({ kind, message }: JobError): ErrorCopy {
         fish,
         text: '받아쓰면서 중간을 크게 건너뛰어서 쓰지 않았어요. 다시 시도해 주세요. 원래 말이 없는 곳이 길면 구간을 바꿔 주세요.',
         actions: [{ label: '구간 바꾸기', to: 'edit' }],
+      }
+    case 'nothingLeft':
+      return {
+        fish: CUT_NONE_FISH,
+        meme: 'cutNothingLeft',
+        text: '끊긴 대화를 빼니 남는 내용이 없어요. 구간을 조금 더 길게 잡아 주세요.',
+        actions: [{ label: '시간 다시 정하기', to: 'edit' }],
       }
     case 'offline':
       return { fish, meme: 'offline', text: `인터넷 연결을 확인하고 ${TRY_AGAIN}` }

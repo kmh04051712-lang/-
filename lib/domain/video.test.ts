@@ -45,7 +45,7 @@ describe('videoMaterial', () => {
     ])
   })
   it('잘라 낸 구간 기준으로 답하면 원본 시간으로 옮긴다', () => {
-    expect(videoMaterial(input, transcript(0, 20, 60), '2026-12-29')?.sentences[0].time).toBe('3:00')
+    expect(videoMaterial(input, transcript(0, 20, 60), '2026-12-29')?.sentences[0].time).toBe('2:00')
   })
   it('시간이 거의 다 구간 밖이면 쓰지 않는다', () => {
     expect(videoMaterial(input, transcript(3000, 3001, 200), '2026-12-29')).toBeNull()

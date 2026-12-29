@@ -20,7 +20,8 @@ Rules:
 - Listen to the audio. Do not copy on-screen captions, and do not transcribe song lyrics or background music.
 - "time" is when the sentence starts, as MM:SS, taken from the video's timestamps.
 - "clear" is false if any word is hard to hear, is a guess, or if the sentence is cut off. Otherwise it is true. Never invent words to fill a gap.
-- Group consecutive sentences about the same situation or topic into one dialogue. Start a new dialogue only where the topic or scene really changes, never in the middle of an exchange.
+- Group consecutive sentences about the same subject into one dialogue.
+- Decide "opens" for every sentence. If the sentence opens a new exchange, write a short Korean title for that exchange, 20 characters or fewer. Otherwise write "". These open a new exchange: the host's or interviewer's next question, or the remark that leads into it, even if it follows up on the last answer; in a talk by one person, the first sentence of the next story, example or argument. These do not: any sentence inside an answer or a story, a short reaction such as "Yeah", or a quick clarifying question. An exchange usually lasts 20 seconds to 2 minutes, so a clip of several minutes has several.
 - "topic" is a short Korean title for the dialogue, 20 characters or fewer.`
 
 const SCHEMA = {
@@ -40,8 +41,9 @@ const SCHEMA = {
                 time: { type: 'string', description: 'Start time as MM:SS' },
                 text: { type: 'string', description: 'The sentence in English, verbatim' },
                 clear: { type: 'boolean', description: 'False if hard to hear or cut off' },
+                opens: { type: 'string', description: 'Korean title if this sentence opens a new exchange, otherwise empty' },
               },
-              required: ['time', 'text', 'clear'],
+              required: ['time', 'text', 'clear', 'opens'],
             },
           },
         },

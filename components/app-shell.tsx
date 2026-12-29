@@ -4,8 +4,7 @@ import { useCallback, useState, type ReactElement } from 'react'
 import { useNotebook, type StartKind } from '@/components/notebook-provider'
 import { SettingsSheet } from '@/components/settings-sheet'
 import { TopBar } from '@/components/top-bar'
-import { CutCases } from '@/components/screens/cut-cases'
-import { CutEnd } from '@/components/screens/cut-end'
+import { CutDialogues } from '@/components/screens/cut-dialogues'
 import { FilesList } from '@/components/screens/files-list'
 import { IntakeText } from '@/components/screens/intake-text'
 import { IntakeVideo } from '@/components/screens/intake-video'
@@ -29,8 +28,9 @@ const SCREENS: Record<ScreenId, (props: ScreenProps) => ReactElement> = {
   '1-2': IntakeVideo,
   // 읽는 중과 실패는 넣기 화면 안에서 보여준다.
   '1-3': IntakeVideo,
-  '1-4': CutEnd,
-  '1-5': CutCases,
+  // 끊긴 쪽과 길이에 따라 내용만 바뀐다.
+  '1-4': CutDialogues,
+  '1-5': CutDialogues,
   '1-6': RequestErrors,
   '2-1': StoryPick,
   '2-2': StoryBlanks,

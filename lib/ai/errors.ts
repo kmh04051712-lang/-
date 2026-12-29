@@ -9,6 +9,8 @@ export type AiErrorKind =
   | 'silent'
   /** 받아쓰면서 중간을 크게 건너뜀 (D23) */
   | 'skipped'
+  /** 끊긴 대화를 빼니 남는 내용이 없음 */
+  | 'nothingLeft'
   | 'blocked'
   | 'offline'
   | 'truncated'

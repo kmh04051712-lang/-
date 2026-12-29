@@ -6,6 +6,7 @@ import { HalfDone, JobFailed, JobRunning } from '@/components/job-notice'
 import { useMaterial } from '@/components/material-provider'
 import { useMeme } from '@/components/meme-provider'
 import { Notice } from '@/components/notice'
+import { CutList } from '@/components/cut-list'
 import { sentenceCounts } from '@/components/part-card'
 import { ScreenFrame } from '@/components/screen-frame'
 import { Segmented } from '@/components/segmented'
@@ -148,6 +149,15 @@ export function StoryPick({ go, openSettings }: ScreenProps) {
             {material.range ? `${material.range.from} ~ ${material.range.to}, ` : ''}
             {sentenceCounts(material.sentences)}
           </p>
+        ) : null}
+
+        {material?.cuts?.length ? (
+          <details className="rounded-xl border bg-card px-6 py-4">
+            <summary className="cursor-pointer">끊긴 대화 {material.cuts.length}개를 퀴즈에서 뺐어요</summary>
+            <div className="mt-4 flex flex-col gap-4">
+              <CutList go={go} openSettings={openSettings} />
+            </div>
+          </details>
         ) : null}
 
         {met.length > 0 ? (

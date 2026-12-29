@@ -88,3 +88,19 @@ describe('pickEvenly', () => {
   })
   it('모자라면 모두 고른다', () => expect(pickEvenly([1, 2], 20)).toEqual([1, 2]))
 })
+
+describe('opens로 대화 나누기', () => {
+  const topics = (...sentences: object[]) => {
+    const parsed = parseTranscript(answer(sentences))
+    return parsed.ok ? parsed.transcript.dialogues.map(({ topic, sentences }) => [topic, sentences.map(({ id }) => id)]) : parsed
+  }
+  it('새 이야기가 시작되는 문장에서 나누고 번호는 이어 간다', () => {
+    expect(topics(sentence({ opens: '첫 질문' }), sentence({ opens: '' }), sentence({ opens: '다음 질문' }))).toEqual([
+      ['첫 질문', [1, 2]],
+      ['다음 질문', [3]],
+    ])
+  })
+  it('문장이 끝나지 않은 곳에서는 나누지 않는다', () => {
+    expect(topics(sentence({ text: 'We ended up' }), sentence({ opens: '웃음' }))).toHaveLength(1)
+  })
+})

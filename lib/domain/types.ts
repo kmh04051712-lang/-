@@ -60,6 +60,8 @@ export interface MaterialSentence {
   ko?: string
   /** 잘 들렸고 끊기지 않았는지. false면 표현을 뽑지 않는다 (X3). */
   clear: boolean
+  /** 퀴즈에서 빼는 이유. outside: 내가 정한 구간 밖, cut: 끊긴 대화. 없으면 퀴즈에 쓴다 (D24). */
+  skip?: 'outside' | 'cut'
   /** 영상만 (D21) */
   time?: TimeString
 }

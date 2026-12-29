@@ -94,7 +94,7 @@ const material = shape({
       }),
     ),
   ),
-  sentences: list(shape({ id: whole, text, ko: maybe(text), clear: flag, time: maybe(text) })),
+  sentences: list(shape({ id: whole, text, ko: maybe(text), clear: flag, skip: maybe(oneOf('outside', 'cut')), time: maybe(text) })),
   expressions: list(
     shape({
       id: text,

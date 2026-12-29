@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { IntakeTabs } from '@/components/intake-tabs'
 import { HalfDone, JobFailed, JobRunning } from '@/components/job-notice'
-import { useMaterial } from '@/components/material-provider'
+import { useMaterial, type Finished } from '@/components/material-provider'
 import { PickButton } from '@/components/pick-button'
 import { PrivacyNote } from '@/components/privacy-note'
 import { ScreenFrame } from '@/components/screen-frame'
@@ -30,7 +30,7 @@ export function IntakeText({ go, openSettings }: ScreenProps) {
   const saved = failed?.fileName ?? null
 
   // 기다리는 동안 다른 화면으로 갔으면 끌고 오지 않는다.
-  const follow = async (work: Promise<boolean>) => {
+  const follow = async (work: Promise<Finished>) => {
     if ((await work) && shown.current) go('2-1')
   }
 

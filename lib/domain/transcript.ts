@@ -29,7 +29,10 @@ export function parseSpokenTime(value: string): number | null {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
-/** AI의 답이 약속한 형식인지 본다. 하나라도 어긋나면 전체를 받지 않는다. */
+/**
+ * AI의 답이 약속한 형식인지 본다. 하나라도 어긋나면 전체를 받지 않는다.
+ * AI는 대화를 주제로 크게 묶는 버릇이 있어, 문장마다 답한 opens(새로 시작한 이야기의 제목)에서 한 번 더 나눈다 (D24).
+ */
 export function parseTranscript(text: string): ParsedTranscript {
   const fail = (reason: string): ParsedTranscript => ({ ok: false, reason })
 
@@ -49,7 +52,8 @@ export function parseTranscript(text: string): ParsedTranscript {
     if (typeof dialogue.topic !== 'string' || !dialogue.topic.trim()) return fail(`${where}에 주제가 없어요.`)
     if (!Array.isArray(dialogue.sentences) || dialogue.sentences.length === 0) return fail(`${where}에 문장이 없어요.`)
 
-    const sentences: TranscriptSentence[] = []
+    let topic = dialogue.topic.trim()
+    let sentences: TranscriptSentence[] = []
     for (const [order, sentence] of dialogue.sentences.entries()) {
       const at = `${where}의 문장 ${order + 1}`
       if (!isRecord(sentence)) return fail(`${at}의 형식이 달라요.`)
@@ -57,10 +61,18 @@ export function parseTranscript(text: string): ParsedTranscript {
       if (typeof sentence.clear !== 'boolean') return fail(`${at}에 잘 들렸는지 표시가 없어요.`)
       const time = typeof sentence.time === 'string' ? parseSpokenTime(sentence.time) : null
       if (time === null) return fail(`${at}의 시간을 읽을 수 없어요.`)
+      const opens = typeof sentence.opens === 'string' ? sentence.opens.trim() : ''
+      if (opens && sentences.length === 0) topic = opens
+      // 문장이 끝나지 않은 곳에서는 나누지 않는다.
+      else if (opens && /[.!?…—–-]["'”’)\]]*$/.test(sentences[sentences.length - 1].text)) {
+        dialogues.push({ topic, sentences })
+        topic = opens
+        sentences = []
+      }
       id += 1
       sentences.push({ id, time, text: sentence.text.trim(), clear: sentence.clear })
     }
-    dialogues.push({ topic: dialogue.topic.trim(), sentences })
+    dialogues.push({ topic, sentences })
   }
   if (id === 0) return fail('받아쓴 문장이 없어요.')
   return { ok: true, transcript: { dialogues } }

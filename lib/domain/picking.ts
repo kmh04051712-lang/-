@@ -55,6 +55,15 @@ export function addBatch(material: MaterialFile, part: string): MaterialFile {
   return { ...material, batches: [...material.batches, { part, items, choices: {} }] }
 }
 
+/** 퀴즈에 쓰는 문장. 구간 밖과 끊긴 대화는 뺀다 (V4). */
+export const quizSentences = ({ sentences }: MaterialFile): MaterialSentence[] => sentences.filter(({ skip }) => !skip)
+
+const withTranslations = (sentences: MaterialSentence[], translations: Map<number, string>) =>
+  sentences.map((sentence) => {
+    const ko = translations.get(sentence.id)
+    return ko === undefined ? sentence : { ...sentence, ko }
+  })
+
 /** 뽑은 결과를 자료에 더하고 첫 10개를 꺼낸다. */
 export function addExtraction(material: MaterialFile, part: string, { translations, expressions }: Extraction) {
   const others = material.expressions.filter((item) => item.part !== part)
@@ -63,11 +72,35 @@ export function addExtraction(material: MaterialFile, part: string, { translatio
     {
       ...material,
       parts: material.parts.map((item) => (item.no === part ? { ...item, status: 'done' as const } : item)),
-      sentences: material.sentences.map((sentence) => {
-        const ko = translations.get(sentence.id)
-        return ko === undefined ? sentence : { ...sentence, ko }
-      }),
+      sentences: withTranslations(material.sentences, translations),
       expressions: [...others, ...expressions.map((item, index) => ({ id: `x${last + index + 1}`, part, ...item }))],
+      batches: material.batches.filter((batch) => batch.part !== part),
+    },
+    part,
+  )
+}
+
+/**
+ * "이 대화도 포함하기"로 더 뽑은 표현을 넣는다 (V6). 이미 고른 것은 그대로 둔다.
+ * 아직 하나도 고르지 않았으면 이야기 순서로 다시 10개를 꺼낸다.
+ */
+export function addMoreExpressions(material: MaterialFile, part: string, { translations, expressions }: Extraction) {
+  const key = ({ text, meaning }: { text: string; meaning: string }) => `${wordKey(text)}|${meaning.trim()}`
+  const seen = new Set(material.expressions.map(key))
+  const last = Math.max(0, ...material.expressions.map(({ id }) => Number(id.slice(1)) || 0))
+  const added = expressions
+    .filter((item) => !seen.has(key(item)))
+    .map((item, index) => ({ id: `x${last + index + 1}`, part, ...item }))
+  const next = {
+    ...material,
+    sentences: withTranslations(material.sentences, translations),
+    expressions: [...material.expressions, ...added],
+  }
+  if (material.batches.some((batch) => batch.part === part && Object.keys(batch.choices).length > 0)) return next
+  return addBatch(
+    {
+      ...next,
+      expressions: next.expressions.toSorted((a, b) => a.sentence - b.sentence),
       batches: material.batches.filter((batch) => batch.part !== part),
     },
     part,

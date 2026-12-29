@@ -3,8 +3,9 @@ import type { MaterialSentence } from '@/lib/domain/types'
 
 /** 문장 96개, 잘 안 들리거나 끊긴 문장 4개 (I5) */
 export function sentenceCounts(sentences: MaterialSentence[]): string {
-  const unclear = sentences.filter(({ clear }) => !clear).length
-  return `문장 ${sentences.length}개, 잘 안 들리거나 끊긴 문장 ${unclear}개`
+  const used = sentences.filter(({ skip }) => !skip)
+  const unclear = used.filter(({ clear }) => !clear).length
+  return `문장 ${used.length}개, 잘 안 들리거나 끊긴 문장 ${unclear}개`
 }
 
 interface PartCardProps {

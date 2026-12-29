@@ -273,4 +273,3 @@ export const RETURNED_WORDS: ReturnedWord[] = [
 ]
 
 export const SAMPLE_VIDEO_URL = 'https://www.youtube.com/watch?v=abc123xyz00'
-export const CUT_END_BAR = { start: '12:41', cut: '13:00', end: '13:25', startSec: 12 * 60 + 41, cutSec: 13 * 60, endSec: 13 * 60 + 25 }

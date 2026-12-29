@@ -1,4 +1,5 @@
 import { formatTime } from '@/lib/time'
+import { readRange, splitAtEdges, type DialogueSentence } from '@/lib/domain/cuts'
 import {
   allSentences,
   countOddTimes,
@@ -7,7 +8,6 @@ import {
   toVideoTime,
   type ReadRange,
   type Transcript,
-  type TranscriptSentence,
 } from '@/lib/domain/transcript'
 import { FILE_VERSION, type DateString, type MaterialFile } from '@/lib/domain/types'
 import { parseVideoId, videoUrl } from '@/lib/domain/youtube'
@@ -47,16 +47,16 @@ const GAP = 60
  * AI가 자막처럼 잘게 끊은 조각을 문장으로 잇는다. 시간은 첫 조각의 것이다.
  * 말이 끊긴 표시(—)로 끝나거나 대화가 바뀌면 잇지 않는다.
  */
-export function joinFragments(transcript: Transcript): TranscriptSentence[] {
-  const joined: TranscriptSentence[] = []
-  for (const { sentences } of transcript.dialogues) {
-    let open: TranscriptSentence | null = null
+export function joinFragments(transcript: Transcript): DialogueSentence[] {
+  const joined: DialogueSentence[] = []
+  for (const [dialogue, { topic, sentences }] of transcript.dialogues.entries()) {
+    let open: DialogueSentence | null = null
     for (const sentence of sentences) {
       if (open && `${open.text} ${sentence.text}`.split(/\s+/).length <= MAX_JOINED_WORDS) {
         open.text = `${open.text} ${sentence.text}`
         open.clear &&= sentence.clear
       } else {
-        open = { ...sentence }
+        open = { ...sentence, dialogue, topic }
         joined.push(open)
       }
       if (ENDS.test(open.text) || /[—–-]$/.test(open.text)) open = null
@@ -76,7 +76,8 @@ export const isWholeSentence = (text: string): boolean =>
   !/^["'“‘(]*[a-z]/.test(text) && ENDS.test(text.trim())
 
 /**
- * 받아쓴 것을 자료로 바꾼다. 시간은 원본 영상 기준이다.
+ * 받아쓴 것을 자료로 바꾼다. 시간은 원본 영상 기준이다. transcript는 readRange만큼 읽은 것이다.
+ * 구간 밖과 끊긴 대화의 문장은 표시만 해 두고 남긴다. 그래야 다시 받아쓰지 않고 포함할 수 있다 (V6).
  * 시간의 절반 넘게 구간 밖이면 다른 내용을 지어낸 것일 수 있어 null을 돌려준다.
  */
 export function videoMaterial(
@@ -84,23 +85,31 @@ export function videoMaterial(
   transcript: Transcript,
   addedAt: DateString,
 ): MaterialFile | null {
-  const base = detectTimeBase(allSentences(transcript).map(({ time }) => time), range) ?? 'original'
+  const read = readRange(range)
+  const base = detectTimeBase(allSentences(transcript).map(({ time }) => time), read) ?? 'original'
   const sentences = joinFragments(transcript)
-  const times = sentences.map(({ time }) => Math.floor(toVideoTime(time, base, range)))
-  if (countOddTimes(times, range).outside > sentences.length / 2) return null
+  const times = sentences.map(({ time }) => Math.floor(toVideoTime(time, base, read)))
+  if (countOddTimes(times, read).outside > sentences.length / 2) return null
 
-  const { topic } = transcript.dialogues[0]
+  const { skips, cuts } = splitAtEdges(
+    sentences.map((sentence, index) => ({ ...sentence, time: times[index] })),
+    range,
+    read,
+  )
+  const { topic } = sentences[Math.max(0, skips.indexOf(null))]
   const span = { from: formatTime(range.from), to: formatTime(range.to) }
   return {
     version: FILE_VERSION,
     source: { kind: 'video', title: topic, addedAt, url: videoUrl(videoId) },
     range: span,
-    read: span,
+    read: { from: formatTime(read.from), to: formatTime(read.to) },
     parts: [{ no: '1', ...span, topic, splitBy: 'range', status: 'transcribed' }],
+    cuts,
     sentences: sentences.map(({ id, text, clear }, index) => ({
       id,
       text,
       clear: clear && isWholeSentence(text),
+      ...(skips[index] ? { skip: skips[index] } : {}),
       time: formatTime(times[index]),
     })),
     expressions: [],

@@ -4,7 +4,7 @@ import { useEffect, useId, useRef } from 'react'
 import { IntakeTabs } from '@/components/intake-tabs'
 import { JobRunning } from '@/components/job-notice'
 import { LinkField } from '@/components/link-field'
-import { useMaterial } from '@/components/material-provider'
+import { useMaterial, type Finished } from '@/components/material-provider'
 import { PickButton } from '@/components/pick-button'
 import { PrivacyNote } from '@/components/privacy-note'
 import { ScreenFrame } from '@/components/screen-frame'
@@ -28,9 +28,10 @@ export function IntakeVideo({ go, openSettings }: ScreenProps) {
   }, [])
 
   // 기다리는 동안 다른 화면으로 갔으면 끌고 오지 않는다.
-  const follow = async (work: Promise<boolean>) => {
+  const follow = async (work: Promise<Finished>) => {
     window.scrollTo({ top: 0 })
-    if ((await work) && shown.current) go('2-1')
+    const finished = await work
+    if (finished && shown.current) go(finished === 'cuts' ? '1-4' : '2-1')
   }
 
   const request = job?.request
@@ -122,6 +123,8 @@ export function IntakeVideo({ go, openSettings }: ScreenProps) {
           </div>
         ) : null}
       </section>
+
+      <p className="text-base text-muted-foreground">끊긴 대화를 찾으려고 앞뒤 1분씩 더 읽어요.</p>
 
       {running && job ? <JobRunning job={job} /> : null}
       <PrivacyNote />
