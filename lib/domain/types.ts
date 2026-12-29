@@ -222,6 +222,8 @@ export interface StudyRecord {
   quiz: 'story' | 'review'
   result: AnswerResult
   hint: boolean
+  /** 복습일이 되기 전에 미리 복습했다 (D36). */
+  early?: boolean
 }
 
 /** 바깥 모양은 D21 */
@@ -251,12 +253,21 @@ export interface ReviewAnswer {
   input: string
   result: AnswerResult
   hint: boolean
+  /** 푼 날. 오타를 정답으로 처리할 때 다음 복습일을 다시 센다 (D33). */
+  date?: DateString
+  accepted?: boolean
 }
 
 export interface ReviewFile {
   version: number
   startedAt: DateString
   items: string[]
+  /** 묶음을 시작할 때의 간격. 다음 간격은 여기서 정한다 (D34). */
+  intervals?: Record<string, ReviewInterval>
+  /** 묶음을 시작할 때의 복습일. 미리 복습한 것인지 가린다 (D36). */
+  dues?: Record<string, DateString>
+  /** 묶음을 시작할 때 학습기록의 수. 이 뒤의 기록이 이 묶음의 것이다. */
+  logFrom?: number
   /** items에 있지만 여기에 없는 표현이 남은 문제다. */
   answers: Record<string, ReviewAnswer>
   done: boolean

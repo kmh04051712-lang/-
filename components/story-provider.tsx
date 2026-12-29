@@ -18,6 +18,8 @@ export interface AskRequest {
   error: JobError | null
 }
 
+export const isWaiting = (request: AskRequest | undefined): boolean => request !== undefined && !request.error
+
 interface StoryContextValue {
   /** 대목마다 쓰던 답과 연 힌트. 다른 화면에 다녀와도 남고, 채점하면 지운다. */
   draftOf: (first: string) => StoryDraft
@@ -35,8 +37,11 @@ interface StoryContextValue {
   /** 내 답과 원문의 차이를 묻는다. AI 요청 1번 (W5) */
   explain: (id: string) => Promise<void>
   /** 이 표현이 든 묶음의 자세한 설명 (D30) */
-  usageOf: (id: string) => AskRequest | undefined
-  askUsage: (id: string) => Promise<void>
+  usageOf: (id: string, file?: string) => AskRequest | undefined
+  askUsage: (id: string, file?: string) => Promise<void>
+  /** 다른 화면의 AI 요청도 여기서 기다린다. 같은 key는 한 번만 보낸다. */
+  requestOf: (key: string) => AskRequest | undefined
+  ask: (key: string, work: (options: GeminiOptions) => Promise<void>) => Promise<void>
   /** 단어마다 빈칸을 두는지 (D29) */
   wordBlanks: boolean
   /** 푸는 동안 문장 밑에 해석을 보이는지 (D31) */
@@ -136,20 +141,24 @@ export function StoryProvider({ children }: { children: ReactNode }) {
   )
   // 묶음마다 요청이 하나이므로, 묶음의 첫 표현으로 가리킨다.
   const usageKey = useCallback(
-    (id: string) => {
-      const saved = store && fileName ? findMaterial(store.notebook, fileName) : undefined
+    (id: string, file: string | null) => {
+      const saved = store && file ? findMaterial(store.notebook, file) : undefined
       const batch = saved && batchOf(saved, id)
-      return `${fileName}/usage/${batch ? [...batch.items, ...(batch.met ?? [])][0] : id}`
+      return `${file}/usage/${batch ? [...batch.items, ...(batch.met ?? [])][0] : id}`
     },
-    [store, fileName],
+    [store],
   )
-  const usageOf = useCallback((id: string) => asks[usageKey(id)], [asks, usageKey])
+  const usageOf = useCallback(
+    (id: string, file = fileName ?? undefined) => asks[usageKey(id, file ?? null)],
+    [asks, usageKey, fileName],
+  )
+  const requestOf = useCallback((key: string) => asks[key], [asks])
   const askUsage = useCallback(
-    async (id: string) => {
-      const saved = store && findMaterial(store.notebook, fileName)
+    async (id: string, file = fileName ?? undefined) => {
+      const saved = store && file ? findMaterial(store.notebook, file) : undefined
       const batch = saved && batchOf(saved, id)
       if (!batch || withoutUsage(saved, batch).length === 0) return
-      if (store && fileName) await ask(usageKey(id), (options) => addUsage(store, fileName, id, options))
+      if (store && file) await ask(usageKey(id, file), (options) => addUsage(store, file, id, options))
     },
     [store, fileName, ask, usageKey],
   )
@@ -221,8 +230,8 @@ export function StoryProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const value = useMemo<StoryContextValue>(
-    () => ({ draftOf, setDraft, graded: shown, begin, check, next, saving, error, diffOf, explain, usageOf, askUsage, wordBlanks, showKo, setOptions, rename, accept }),
-    [draftOf, setDraft, shown, begin, check, next, saving, error, diffOf, explain, usageOf, askUsage, wordBlanks, showKo, setOptions, rename, accept],
+    () => ({ draftOf, setDraft, graded: shown, begin, check, next, saving, error, diffOf, explain, usageOf, askUsage, requestOf, ask, wordBlanks, showKo, setOptions, rename, accept }),
+    [draftOf, setDraft, shown, begin, check, next, saving, error, diffOf, explain, usageOf, askUsage, requestOf, ask, wordBlanks, showKo, setOptions, rename, accept],
   )
 
   return <StoryContext.Provider value={value}>{children}</StoryContext.Provider>

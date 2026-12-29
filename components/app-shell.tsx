@@ -9,7 +9,7 @@ import { FilesList } from '@/components/screens/files-list'
 import { IntakeText } from '@/components/screens/intake-text'
 import { IntakeVideo } from '@/components/screens/intake-video'
 import { RequestErrors } from '@/components/screens/request-errors'
-import { ReviewEmpty, ReviewEnd, ReviewResume, ReviewStart, ReviewStory } from '@/components/screens/review'
+import { Review } from '@/components/screens/review'
 import { StartFirst } from '@/components/screens/start-first'
 import { StartReopen, StartUnsupported } from '@/components/screens/start-other'
 import { StoryPick } from '@/components/screens/story-pick'
@@ -32,11 +32,8 @@ const SCREENS: Record<ScreenId, (props: ScreenProps) => ReactElement> = {
   '2-1': StoryPick,
   '3-1': FilesList,
   '3-2': VocabList,
-  '4-1': ReviewStart,
-  '4-2': ReviewStory,
-  '4-3': ReviewEnd,
-  '4-4': ReviewEmpty,
-  '4-5': ReviewResume,
+  // 시작, 빈칸, 채점, 끝, 이어 하기도 한 화면이다.
+  '4-1': Review,
 }
 
 /** 폴더를 열기 전에는 시작 화면만 보인다. */

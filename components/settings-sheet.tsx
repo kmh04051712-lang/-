@@ -1,6 +1,7 @@
 'use client'
 
 import { useId, useState } from 'react'
+import { KeyLink } from '@/components/key-link'
 import { useMeme } from '@/components/meme-provider'
 import { useMaterial } from '@/components/material-provider'
 import { brokenSettings, folderErrorText, useNotebook, type ChosenFolder } from '@/components/notebook-provider'
@@ -172,6 +173,7 @@ export function SettingsSheet({ open, onOpenChange, onFolder }: SettingsSheetPro
                 </Button>
               </div>
             )}
+            <KeyLink />
           </Section>
 
           <Section id={`${uid}-folder`} title="폴더">

@@ -1,6 +1,6 @@
-import type { MaterialFile, SettingsFile, StudyLogFile, VocabFile } from '@/lib/domain/types'
+import type { MaterialFile, ReviewFile, SettingsFile, StudyLogFile, VocabFile } from '@/lib/domain/types'
 import { FileChangedError, type NotebookFolder } from '@/lib/files/folder'
-import { readNotebook, saveMaterial, saveSettings, saveStudyLog, saveVocab, type Notebook } from '@/lib/files/notebook'
+import { readNotebook, saveMaterial, saveReview, saveSettings, saveStudyLog, saveVocab, type Notebook } from '@/lib/files/notebook'
 
 /** 바꿀 파일만 담는다. */
 export interface NotebookChange {
@@ -8,6 +8,7 @@ export interface NotebookChange {
   vocab?: VocabFile
   studyLog?: StudyLogFile
   material?: { fileName: string; material: MaterialFile }
+  review?: ReviewFile
 }
 
 /** 지금 내용을 받아 바꿀 것을 돌려준다. 다시 불릴 수 있으므로 다른 일을 하지 않는다. */
@@ -57,13 +58,14 @@ export class NotebookStore {
     this.set(await readNotebook(this.folder))
   }
 
-  /** 단어장, 학습기록, 자료 순서로 쓴다. 자료가 실패해도 다시 누르면 같은 표현에 이어지고 기록도 겹치지 않는다. */
-  private async save({ settings, vocab, studyLog, material }: NotebookChange) {
+  /** 단어장, 학습기록, 자료, 복습 순서로 쓴다. 뒤의 것이 실패해도 다시 누르면 같은 표현에 이어지고 기록도 겹치지 않는다. */
+  private async save({ settings, vocab, studyLog, material, review }: NotebookChange) {
     if (settings) await saveSettings(this.folder, settings)
     if (vocab) await saveVocab(this.folder, vocab)
     if (studyLog) await saveStudyLog(this.folder, studyLog)
     if (material) await saveMaterial(this.folder, material.fileName, material.material)
-    if (!settings && !vocab && !studyLog && !material) return
+    if (review) await saveReview(this.folder, review)
+    if (!settings && !vocab && !studyLog && !material && !review) return
 
     const { materials } = this.current
     this.set({
@@ -72,6 +74,7 @@ export class NotebookStore {
       settings: settings ?? this.current.settings,
       vocab: vocab ?? this.current.vocab,
       studyLog: studyLog ?? this.current.studyLog,
+      review: review ?? this.current.review,
       materials: material
         ? [...materials.filter(({ fileName }) => fileName !== material.fileName), material].sort((a, b) =>
             a.fileName < b.fileName ? 1 : -1,

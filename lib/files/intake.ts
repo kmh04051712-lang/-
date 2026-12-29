@@ -26,7 +26,18 @@ import {
   textMaterial,
   wordsInText,
 } from '@/lib/domain/picking'
+import {
+  acceptReview,
+  answerReview,
+  currentPassage,
+  reviewPassages,
+  reviewSentence,
+  savedDiff,
+  startReview,
+  withReviewDiff,
+} from '@/lib/domain/review'
 import { acceptAnswer, answerStory, canCompare, solvedStory, startStories, withDiffNote, type StoryInput } from '@/lib/domain/story'
+import { FILE_VERSION } from '@/lib/domain/types'
 import type {
   DateString,
   DialogueCut,
@@ -372,3 +383,38 @@ export const saveAccepted = (store: NotebookStore, fileName: string, id: string,
     const next = acceptAnswer({ material: need(notebook, fileName), studyLog: notebook.studyLog }, id, accept)
     return { studyLog: next.studyLog, material: { fileName, material: next.material } }
   })
+
+/** 복습 묶음을 시작하거나, 풀다 멈춘 묶음을 잇는다 (R2, R7). */
+export const saveReviewStart = (store: NotebookStore, date: DateString) =>
+  store.update((notebook) => {
+    const review = startReview(notebook, FILE_VERSION, date)
+    return review && review !== notebook.review ? { review } : {}
+  })
+
+/** 지금 복습 대목의 답을 채점해 저장한다. wordIds는 화면에 보인 표현이다 (R3, R4). */
+export const saveReviewAnswers = (store: NotebookStore, wordIds: string[], input: StoryInput, date: DateString) =>
+  store.update((notebook) => {
+    const { review, vocab, materials } = notebook
+    if (!review) return {}
+    const items = currentPassage(reviewPassages(review, vocab, materials), review)?.items ?? []
+    return answerReview({ ...notebook, review }, items.filter(({ id }) => wordIds.includes(id)), input, date)
+  })
+
+export const saveReviewAccepted = (store: NotebookStore, wordId: string, accept: boolean) =>
+  store.update(({ review, vocab, studyLog }) => (review ? acceptReview({ review, vocab, studyLog }, wordId, accept) : {}))
+
+/** 복습에서 쓴 답과 원문의 차이를 물어 단어장의 그 문장에 저장한다. AI 요청 1번 (D14). */
+export async function explainReview(store: NotebookStore, wordId: string, options: GeminiOptions): Promise<void> {
+  const { settings, review, vocab } = store.notebook
+  if (!settings) throw new Error('설정을 읽지 못했어요.')
+  const word = vocab.words.find((other) => other.wordId === wordId)
+  const sentence = word && reviewSentence(word)
+  const answer = review?.answers[wordId]
+  if (!sentence || !answer || !canCompare(answer) || savedDiff(word, answer.input)) return
+  const { text, meaning } = word
+  const note = await explainDiff(
+    { model: settings.model, text, meaning, parts: sentence.parts, sentence: sentence.text, ko: sentence.ko, answer: answer.input },
+    options,
+  )
+  await store.update((notebook) => ({ vocab: withReviewDiff(notebook.vocab, wordId, answer.input, note) }))
+}

@@ -88,7 +88,7 @@ const overlaps = (a: Placed, b: Placed) =>
   a.at === b.at && a.ranges.some((x) => b.ranges.some((y) => x.start < y.end && y.start < x.end))
 
 /** 앞뒤 2문장까지. 퀴즈에서 뺀 문장 앞에서 멈춘다. */
-function around(sentences: MaterialSentence[], at: number): [number, number] {
+export function around(sentences: MaterialSentence[], at: number): [number, number] {
   let from = at
   let to = at
   while (from > 0 && at - from < AROUND && !sentences[from - 1].skip) from -= 1

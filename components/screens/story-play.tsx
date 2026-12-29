@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { DiffAsk, UsageAsk } from '@/components/diff-ask'
 import { Fish, progressFish } from '@/components/fish'
-import { useStory } from '@/components/story-provider'
+import { isWaiting, useStory } from '@/components/story-provider'
 import { BlanksView, GradeView, StoryResults } from '@/components/story-views'
 import { castOf } from '@/lib/domain/speakers'
 import { solvedStory, storiesOf, storyItems } from '@/lib/domain/story'
@@ -36,7 +36,7 @@ interface StoryPlayProps extends Pick<ScreenProps, 'go' | 'openSettings'> {
 
 /** 이야기 빈칸과 채점 (2-2, 2-3) */
 export function StoryPlay({ material, current: { story, first, stories, graded }, go, openSettings }: StoryPlayProps) {
-  const { draftOf, setDraft, check, next, saving, error, accept } = useStory()
+  const { draftOf, setDraft, check, next, saving, error, accept, usageOf } = useStory()
   const pieces = passage(material, story)
   const view = {
     cast: pieces.cast,
@@ -57,6 +57,7 @@ export function StoryPlay({ material, current: { story, first, stories, graded }
           isMet={pieces.isMet}
           diffFor={(item) => <DiffAsk id={item.id} go={go} openSettings={openSettings} />}
           usageFor={(item) => <UsageAsk id={item.id} go={go} openSettings={openSettings} />}
+          isAsking={({ id }) => isWaiting(usageOf(id))}
           onAccept={({ id }, on) => accept(id, on)}
           answerOf={({ wordId }) => story.answers[wordId ?? '']}
           nextLabel={last ? '이야기 끝내기' : '다음 대목'}
@@ -84,13 +85,14 @@ interface SolvedProps extends Pick<ScreenProps, 'go' | 'openSettings'> {
 }
 
 function SolvedStory({ material, story, go, openSettings }: SolvedProps) {
-  const { accept } = useStory()
+  const { accept, usageOf } = useStory()
   return (
     <StoryResults
       {...passage(material, story)}
       answerOf={({ wordId }) => story.answers[wordId ?? '']}
       diffFor={(item) => <DiffAsk id={item.id} go={go} openSettings={openSettings} />}
       usageFor={(item) => <UsageAsk id={item.id} go={go} openSettings={openSettings} />}
+      isAsking={({ id }) => isWaiting(usageOf(id))}
       onAccept={({ id }, on) => accept(id, on)}
     />
   )

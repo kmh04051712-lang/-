@@ -15,6 +15,7 @@ import { ReturnedWords } from '@/components/returned-words'
 import { ResumeNotice } from '@/components/resume-notice'
 import { ScreenFrame } from '@/components/screen-frame'
 import { Segmented } from '@/components/segmented'
+import { SpeakButton } from '@/components/speak-button'
 import { TimeLink } from '@/components/time-link'
 import { StoryEnd, StoryPlay, StoryView, useCurrentStory } from '@/components/screens/story-play'
 import { useStory } from '@/components/story-provider'
@@ -143,6 +144,7 @@ function ExpressionCard({ item, sentence, url, choice, onChoose }: ExpressionCar
         <h3 lang="en" className="text-xl font-bold">
           {item.text}
         </h3>
+        <SpeakButton text={item.text} />
         <span className="text-base text-muted-foreground">{KIND_LABEL[item.kind]}</span>
         {sentence?.time ? <TimeLink time={sentence.time} href={sceneUrl(url, sentence.time)} /> : null}
       </div>

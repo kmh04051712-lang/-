@@ -7,6 +7,7 @@ import { useMeme } from '@/components/meme-provider'
 import { Notice, type NoticeTone } from '@/components/notice'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { SpeakButton } from '@/components/speak-button'
 import { Turns } from '@/components/turns'
 import { useStory } from '@/components/story-provider'
 import { draftInputs, wordsOf, type StoryDraft } from '@/lib/domain/blanks'
@@ -236,10 +237,8 @@ const RESULT_VIEW: Record<AnswerResult, { label: string; eye: FishEye; tone: Not
 }
 
 /** 자세한 설명이 있으면 나눠서, 만들지 못했을 때만 표현을 뽑을 때 받은 한 줄로 보여준다 (D30). */
-function Reason({ item: { id, usage, reason }, ask }: { item: MaterialExpression; ask?: ReactNode }) {
-  const { usageOf } = useStory()
-  const request = usageOf(id)
-  if (!usage && request && !request.error) {
+function Reason({ item: { usage, reason }, ask, asking }: { item: MaterialExpression; ask?: ReactNode; asking: boolean }) {
+  if (!usage && asking) {
     return (
       <section aria-label="왜 이 표현?" className="flex flex-col gap-2 rounded-lg border bg-card p-4">
         <h4 className="font-bold">왜 이 표현?</h4>
@@ -327,6 +326,7 @@ function ResultCard({
   answer,
   diff,
   usage,
+  asking = false,
   onAccept,
 }: {
   item: MaterialExpression
@@ -338,6 +338,8 @@ function ResultCard({
   diff?: ReactNode
   /** 자세한 설명이 없을 때의 버튼, 기다림, 실패 */
   usage?: ReactNode
+  /** 자세한 설명을 만드는 중인지 */
+  asking?: boolean
   /** 오타를 정답으로 처리하거나 되돌린다. 없으면 버튼을 뺀다. */
   onAccept?: (accept: boolean) => void
 }) {
@@ -360,6 +362,7 @@ function ResultCard({
           <span lang="en" className="text-xl font-bold">
             {item.text}
           </span>
+          <SpeakButton text={item.text} />
           <span>{item.meaning}</span>
           {met ? <span className="text-muted-foreground">다시 만난 표현</span> : null}
         </p>
@@ -378,7 +381,7 @@ function ResultCard({
               </div>
             ) : null}
             {original}
-            <Reason item={item} ask={usage} />
+            <Reason item={item} ask={usage} asking={asking} />
           </>
         ) : (
           <>
@@ -410,7 +413,7 @@ function ResultCard({
               <summary className="min-h-11 cursor-pointer py-2">쓰인 이유 보기</summary>
               <div className="mt-2 flex flex-col gap-3">
                 {original}
-                <Reason item={item} ask={usage} />
+                <Reason item={item} ask={usage} asking={asking} />
               </div>
             </details>
           </>
@@ -427,11 +430,12 @@ interface ResultsProps extends PassageProps {
   diffFor?: (item: MaterialExpression) => ReactNode
   /** 자세한 설명이 없는 표현에 보여줄 것 */
   usageFor?: (item: MaterialExpression) => ReactNode
+  isAsking?: (item: MaterialExpression) => boolean
   onAccept?: (item: MaterialExpression, accept: boolean) => void
 }
 
 /** 채점한 표현과, 빈칸을 채운 대목과 해석 (2-3) */
-export function StoryResults({ sentences, items, cast = [], answerOf, isMet, diffFor, usageFor, onAccept }: ResultsProps) {
+export function StoryResults({ sentences, items, cast = [], answerOf, isMet, diffFor, usageFor, isAsking, onAccept }: ResultsProps) {
   return (
     <>
       <div className="flex flex-col gap-4">
@@ -446,6 +450,7 @@ export function StoryResults({ sentences, items, cast = [], answerOf, isMet, dif
               answer={answer}
               diff={diffFor?.(item)}
               usage={usageFor?.(item)}
+              asking={isAsking?.(item)}
               onAccept={onAccept && ((accept) => onAccept(item, accept))}
             />
           ) : null

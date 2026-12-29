@@ -176,7 +176,7 @@ const vocab = shape({
 })
 
 const studyLog = shape({
-  records: list(shape({ date, wordId: text, quiz: oneOf('story', 'review'), result, hint: flag })),
+  records: list(shape({ date, wordId: text, quiz: oneOf('story', 'review'), result, hint: flag, early: maybe(flag) })),
 })
 
 const settings = shape({
@@ -190,7 +190,10 @@ const settings = shape({
 const review = shape({
   startedAt: date,
   items: list(text),
-  answers: map(shape({ input: text, result, hint: flag })),
+  intervals: maybe(map(oneOf(1, 3, 7, 14, 30))),
+  dues: maybe(map(date)),
+  logFrom: maybe(whole),
+  answers: map(shape({ input: text, result, hint: flag, date: maybe(date), accepted: maybe(flag) })),
   done: flag,
 })
 

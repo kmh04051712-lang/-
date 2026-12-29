@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { Fish, staticFish } from '@/components/fish'
 import { Highlighted } from '@/components/highlighted'
 import { useMeme } from '@/components/meme-provider'
+import { SpeakButton } from '@/components/speak-button'
 import type { MaterialFile, MaterialSentence } from '@/lib/domain/types'
 import type { ReturnedWord } from '@/lib/domain/words'
 
@@ -53,6 +54,7 @@ export function ReturnedWords({ words, material, children }: ReturnedWordsProps)
               <span className="text-muted-foreground">{missed ? '전에 "원문과 다름"이었어요' : '배우는 중'}</span>
             </summary>
             <div className="mt-4 flex flex-col gap-4">
+              <SpeakButton text={item.text} className="self-start" />
               <Line label="이번" text={now?.text ?? ''} ko={now?.ko} parts={item.parts} />
               {before ? <Line label="전에" text={before.text} ko={before.ko} parts={before.parts} /> : null}
             </div>

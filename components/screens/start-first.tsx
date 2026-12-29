@@ -2,6 +2,7 @@
 
 import { useId, useState } from 'react'
 import { Fish, staticFish } from '@/components/fish'
+import { KeyLink } from '@/components/key-link'
 import { brokenSettings, folderErrorText, useNotebook } from '@/components/notebook-provider'
 import { RadioOption } from '@/components/radio-option'
 import { ScreenFrame } from '@/components/screen-frame'
@@ -141,6 +142,10 @@ export function StartFirst({ go }: ScreenProps) {
           ) : null}
         </div>
         {keyError ? <p role="alert">{keyError}</p> : null}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <KeyLink />
+          <span className="text-base text-muted-foreground">구글 계정으로 로그인하면 키를 보거나 새로 만들 수 있어요.</span>
+        </div>
         <p className="text-base text-muted-foreground">키는 이 브라우저에만 저장돼요. 폴더에는 쓰지 않아요.</p>
       </section>
 

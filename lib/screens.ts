@@ -12,10 +12,6 @@ export type ScreenId =
   | '3-1'
   | '3-2'
   | '4-1'
-  | '4-2'
-  | '4-3'
-  | '4-4'
-  | '4-5'
 
 export interface ScreenProps {
   go: (screen: ScreenId) => void

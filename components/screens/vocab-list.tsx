@@ -6,6 +6,7 @@ import { Highlighted } from '@/components/highlighted'
 import { ScreenFrame } from '@/components/screen-frame'
 import { FolderProblem, useFreshNotebook } from '@/components/screens/files-list'
 import { Segmented } from '@/components/segmented'
+import { SpeakButton } from '@/components/speak-button'
 import { TimeLink } from '@/components/time-link'
 import { useMaterial } from '@/components/material-provider'
 import { folderErrorText, useNotebook } from '@/components/notebook-provider'
@@ -93,6 +94,9 @@ export function VocabList({ go }: ScreenProps) {
                         >
                           {word.text}
                         </button>
+                        <span className="ml-2 inline-flex" onClick={(event) => event.stopPropagation()}>
+                          <SpeakButton text={word.text} />
+                        </span>
                       </TableCell>
                       <TableCell>{word.meaning}</TableCell>
                       <TableCell onClick={(event) => event.stopPropagation()} className="cursor-default">

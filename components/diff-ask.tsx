@@ -45,28 +45,29 @@ function Ask({ request, onAsk, label, waiting, requests = 1, go, openSettings }:
   )
 }
 
-/** "차이 보기" (W5, 2-4) */
+/** "차이 보기" 버튼과 기다림 (W5, 2-4) */
+export function DiffButton(props: Pick<AskProps, 'request' | 'onAsk' | 'go' | 'openSettings'>) {
+  return <Ask {...props} label="차이 보기" waiting="차이를 살펴보는 중이에요. 다음으로 넘어가도 설명은 저장돼요." />
+}
+
 export function DiffAsk({ id, ...rest }: DiffAskProps) {
   const { diffOf, explain } = useStory()
-  return (
-    <Ask
-      {...rest}
-      request={diffOf(id)}
-      onAsk={() => void explain(id)}
-      label="차이 보기"
-      waiting="차이를 살펴보는 중이에요. 다음으로 넘어가도 설명은 저장돼요."
-    />
-  )
+  return <DiffButton {...rest} request={diffOf(id)} onAsk={() => void explain(id)} />
+}
+
+interface UsageAskProps extends DiffAskProps {
+  /** 자료 파일의 이름. 없으면 지금 연 자료다. */
+  file?: string
 }
 
 /** 자세한 설명이 없는 표현. 한 번 물으면 묶음의 설명을 모두 만든다 (D30). */
-export function UsageAsk({ id, ...rest }: DiffAskProps) {
+export function UsageAsk({ id, file, ...rest }: UsageAskProps) {
   const { usageOf, askUsage } = useStory()
   return (
     <Ask
       {...rest}
-      request={usageOf(id)}
-      onAsk={() => void askUsage(id)}
+      request={usageOf(id, file)}
+      onAsk={() => void askUsage(id, file)}
       label="자세한 설명 만들기"
       requests={2}
       waiting="느낌과 자주 쓰는 상황을 정리하는 중이에요. 1분쯤 걸릴 수 있고, 다음으로 넘어가도 저장돼요."
