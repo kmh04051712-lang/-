@@ -7,6 +7,7 @@ import { useMeme } from '@/components/meme-provider'
 import { useNotebook } from '@/components/notebook-provider'
 import { Notice } from '@/components/notice'
 import { Button } from '@/components/ui/button'
+import { MAX_RETRIES } from '@/lib/ai/gemini'
 import { quotaResetHour } from '@/lib/domain/dates'
 import { findMaterial } from '@/lib/files/intake'
 import type { MemeKey } from '@/lib/meme-copy'
@@ -19,6 +20,10 @@ interface ErrorCopy {
   actions?: { label: string; to: 'settings' | 'edit' | 'other' }[]
 }
 
+/** 요청이 몰린 동안의 안내. 내 잘못이 아님을 먼저 알린다. */
+const BUSY = '구글이 지금 요청을 바로 받지 못해요. 키나 자료의 문제는 아니에요.'
+export const retryText = (retry: number) => `${BUSY} 기다렸다가 다시 하는 중이에요. ${retry}/${MAX_RETRIES}`
+
 const TRY_AGAIN = '아래 버튼으로 다시 해 주세요.'
 
 function errorCopy(error: JobError): ErrorCopy {
@@ -26,7 +31,7 @@ function errorCopy(error: JobError): ErrorCopy {
   const fish = staticFish('x')
   switch (kind) {
     case 'busy':
-      return { fish, text: `요청이 몰려서 2번 다시 해도 안 됐어요. 잠시 뒤에 ${TRY_AGAIN}` }
+      return { fish, text: `${BUSY} 여러 번 다시 해도 안 됐으니 잠시 뒤에 ${TRY_AGAIN}` }
     case 'quota':
       return {
         fish: '><(((-> zZ',
@@ -131,7 +136,7 @@ export function JobRunning({ job }: { job: Job }) {
         }
       >
         {job.retry > 0
-          ? `요청이 잠시 몰려서 기다리고 있어요. 다시 시도 ${job.retry}/2`
+          ? retryText(job.retry)
           : long
             ? `부분 ${job.part}: ${job.reading ? '영상을 읽는 중이에요.' : '표현을 고르는 중이에요.'} 끝난 부분은 먼저 공부할 수 있어요.`
             : job.fileName

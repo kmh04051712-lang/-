@@ -26,7 +26,7 @@ import {
   textMaterial,
   wordsInText,
 } from '@/lib/domain/picking'
-import { answerStory, canCompare, solvedStory, startStories, withDiffNote, type StoryInput } from '@/lib/domain/story'
+import { acceptAnswer, answerStory, canCompare, solvedStory, startStories, withDiffNote, type StoryInput } from '@/lib/domain/story'
 import type {
   DateString,
   DialogueCut,
@@ -34,6 +34,7 @@ import type {
   MaterialSentence,
   PickChoice,
   SettingsFile,
+  UsageNote,
   WordStatus,
 } from '@/lib/domain/types'
 import { renameSpeaker } from '@/lib/domain/speakers'
@@ -342,11 +343,14 @@ export async function addUsage(store: NotebookStore, fileName: string, id: strin
   const batch = batchOf(material, id)
   const items = batch ? withoutUsage(material, batch) : []
   if (items.length === 0) return
-  const notes = await explainUsage({ model: settings.model, items, sentences: material.sentences }, options)
-  await store.update((notebook) => {
-    const next = withUsage({ material: need(notebook, fileName), vocab: notebook.vocab }, fileName, notes)
-    return { vocab: next.vocab, material: { fileName, material: next.material } }
-  })
+  const save = (notes: Map<string, UsageNote>) =>
+    store.update((notebook) => {
+      const next = withUsage({ material: need(notebook, fileName), vocab: notebook.vocab }, fileName, notes)
+      return { vocab: next.vocab, material: { fileName, material: next.material } }
+    })
+  // 설명부터 보여주고, 어색한 예는 확인이 끝나면 더한다.
+  const notes = await explainUsage({ model: settings.model, items, sentences: material.sentences }, options, save)
+  if (Array.from(notes.values()).some(({ awkward }) => awkward)) await save(notes)
 }
 
 /** 이야기를 보는 방식 */
@@ -361,3 +365,10 @@ export const saveSpeaker = (store: NotebookStore, fileName: string, sentence: nu
   store.update((notebook) => ({
     material: { fileName, material: renameSpeaker(need(notebook, fileName), sentence, name) },
   }))
+
+/** 오타인 답을 정답으로 처리하거나 되돌린다 (D33). */
+export const saveAccepted = (store: NotebookStore, fileName: string, id: string, accept: boolean) =>
+  store.update((notebook) => {
+    const next = acceptAnswer({ material: need(notebook, fileName), studyLog: notebook.studyLog }, id, accept)
+    return { studyLog: next.studyLog, material: { fileName, material: next.material } }
+  })

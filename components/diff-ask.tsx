@@ -1,7 +1,7 @@
 'use client'
 
 import { FishBubbles, staticFish } from '@/components/fish'
-import { JobFailed } from '@/components/job-notice'
+import { JobFailed, retryText } from '@/components/job-notice'
 import { ActionNote } from '@/components/notice'
 import { useStory, type AskRequest } from '@/components/story-provider'
 import { Button } from '@/components/ui/button'
@@ -17,10 +17,11 @@ interface AskProps extends DiffAskProps {
   onAsk: () => void
   label: string
   waiting: string
+  requests?: number
 }
 
 /** AI에 묻는 버튼과 그 기다림, 실패. 답이 오면 자료 파일에 저장되고, 이 자리에 답이 나온다. */
-function Ask({ request, onAsk, label, waiting, go, openSettings }: Omit<AskProps, 'id'>) {
+function Ask({ request, onAsk, label, waiting, requests = 1, go, openSettings }: Omit<AskProps, 'id'>) {
   if (request?.error) {
     return <JobFailed error={request.error} openSettings={openSettings} onOther={() => go('1-1')} onRetry={onAsk} />
   }
@@ -29,7 +30,7 @@ function Ask({ request, onAsk, label, waiting, go, openSettings }: Omit<AskProps
       <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <FishBubbles text={staticFish()} bubbles={['.', 'o', 'O']} />
         <span>
-          {request.retry > 0 ? `요청이 잠시 몰려서 기다리고 있어요. 다시 시도 ${request.retry}/2` : waiting}
+          {request.retry > 0 ? retryText(request.retry) : waiting}
         </span>
       </div>
     )
@@ -39,7 +40,7 @@ function Ask({ request, onAsk, label, waiting, go, openSettings }: Omit<AskProps
       <Button type="button" variant="outline" onClick={onAsk}>
         {label}
       </Button>
-      <ActionNote>AI 요청 1번</ActionNote>
+      <ActionNote>AI 요청 {requests}번</ActionNote>
     </div>
   )
 }
@@ -67,7 +68,8 @@ export function UsageAsk({ id, ...rest }: DiffAskProps) {
       request={usageOf(id)}
       onAsk={() => void askUsage(id)}
       label="자세한 설명 만들기"
-      waiting="느낌과 자주 쓰는 상황을 정리하는 중이에요. 다음으로 넘어가도 저장돼요."
+      requests={2}
+      waiting="느낌과 자주 쓰는 상황을 정리하는 중이에요. 1분쯤 걸릴 수 있고, 다음으로 넘어가도 저장돼요."
     />
   )
 }

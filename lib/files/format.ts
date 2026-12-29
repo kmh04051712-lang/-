@@ -71,6 +71,9 @@ const usage = shape({
   feeling: text,
   when: text,
   example: text,
+  exampleKo: maybe(text),
+  compare: maybe(shape({ word: text, note: text })),
+  partners: maybe(list(shape({ en: text, ko: text }))),
   here: text,
   awkward: maybe(shape({ text, note: text, better: text })),
 })
@@ -138,7 +141,7 @@ const material = shape({
       sentences: list(whole),
       blanks: list(text),
       items: maybe(list(text)),
-      answers: map(shape({ input: text, result, diffNote: maybe(text) })),
+      answers: map(shape({ input: text, result, diffNote: maybe(text), date: maybe(date), accepted: maybe(flag) })),
       done: flag,
     }),
   ),

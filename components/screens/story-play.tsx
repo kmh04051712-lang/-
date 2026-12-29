@@ -36,7 +36,7 @@ interface StoryPlayProps extends Pick<ScreenProps, 'go' | 'openSettings'> {
 
 /** 이야기 빈칸과 채점 (2-2, 2-3) */
 export function StoryPlay({ material, current: { story, first, stories, graded }, go, openSettings }: StoryPlayProps) {
-  const { draftOf, setDraft, check, next, saving, error } = useStory()
+  const { draftOf, setDraft, check, next, saving, error, accept } = useStory()
   const pieces = passage(material, story)
   const view = {
     cast: pieces.cast,
@@ -50,15 +50,19 @@ export function StoryPlay({ material, current: { story, first, stories, graded }
   if (graded) {
     const last = stories.every(({ done }) => done)
     return (
-      <GradeView
-        {...view}
-        isMet={pieces.isMet}
-        diffFor={(item) => <DiffAsk id={item.id} go={go} openSettings={openSettings} />}
-        usageFor={(item) => <UsageAsk id={item.id} go={go} openSettings={openSettings} />}
-        answerOf={({ wordId }) => story.answers[wordId ?? '']}
-        nextLabel={last ? '이야기 끝내기' : '다음 대목'}
-        onNext={next}
-      />
+      <>
+        {error ? <p role="alert">{error}</p> : null}
+        <GradeView
+          {...view}
+          isMet={pieces.isMet}
+          diffFor={(item) => <DiffAsk id={item.id} go={go} openSettings={openSettings} />}
+          usageFor={(item) => <UsageAsk id={item.id} go={go} openSettings={openSettings} />}
+          onAccept={({ id }, on) => accept(id, on)}
+          answerOf={({ wordId }) => story.answers[wordId ?? '']}
+          nextLabel={last ? '이야기 끝내기' : '다음 대목'}
+          onNext={next}
+        />
+      </>
     )
   }
   return (
@@ -80,12 +84,14 @@ interface SolvedProps extends Pick<ScreenProps, 'go' | 'openSettings'> {
 }
 
 function SolvedStory({ material, story, go, openSettings }: SolvedProps) {
+  const { accept } = useStory()
   return (
     <StoryResults
       {...passage(material, story)}
       answerOf={({ wordId }) => story.answers[wordId ?? '']}
       diffFor={(item) => <DiffAsk id={item.id} go={go} openSettings={openSettings} />}
       usageFor={(item) => <UsageAsk id={item.id} go={go} openSettings={openSettings} />}
+      onAccept={({ id }, on) => accept(id, on)}
     />
   )
 }

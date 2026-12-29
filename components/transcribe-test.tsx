@@ -6,7 +6,7 @@ import { PrivacyNote } from '@/components/privacy-note'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { AiError, type AiErrorKind } from '@/lib/ai/errors'
-import { MODELS, type ModelId } from '@/lib/ai/gemini'
+import { MAX_RETRIES, MODELS, type ModelId } from '@/lib/ai/gemini'
 import { transcribe } from '@/lib/ai/transcribe'
 import {
   allSentences,
@@ -296,7 +296,7 @@ function Running({ startedAt, received, retry }: { startedAt: number; received: 
   return (
     <div className="rounded-xl border bg-card p-6">
       <p role="status" className="font-medium">
-        {retry > 0 ? `요청이 몰려 다시 시도하는 중 (${retry}/2)` : '영상을 받아쓰는 중'}
+        {retry > 0 ? `요청이 몰려 다시 시도하는 중 (${retry}/${MAX_RETRIES})` : '영상을 받아쓰는 중'}
       </p>
       <p className="text-muted-foreground tabular-nums">
         {formatTime((now - startedAt) / 1000)} 지남, 받은 문장 {received}개

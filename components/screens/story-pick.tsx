@@ -168,7 +168,7 @@ export function StoryPick({ go, openSettings }: ScreenProps) {
   const { meme } = useMeme()
 
   const long = (material?.parts.length ?? 0) > 1
-  const { graded, begin, saving, error: storyError } = useStory()
+  const { graded, begin, saving, error: storyError, usageOf, askUsage } = useStory()
   // 채점 결과를 보는 동안에는 그 대목의 묶음에 머문다.
   const batch =
     material && part
@@ -217,6 +217,16 @@ export function StoryPick({ go, openSettings }: ScreenProps) {
     // 고를 때마다 움직이지 않게, 자료나 부분을 열 때만 한다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fileName, part?.no])
+
+  // 고르기 시작할 때부터 "왜 이 표현?"을 준비해, 첫 채점에서 바로 보이게 한다 (D30).
+  const firstItem = phase && isUnfinished(phase) ? batch?.items[0] : undefined
+  const usageRequest = firstItem ? usageOf(firstItem) : undefined
+  useEffect(() => {
+    // 실패한 적이 있으면 화면을 오갈 때마다 다시 부르지 않고, 버튼을 누를 때만 다시 한다.
+    if (firstItem && !usageRequest) void askUsage(firstItem)
+    // 고를 때마다 다시 묻지 않게, 묶음이 바뀔 때만 한다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fileName, firstItem])
 
   if (material && viewing && solvedStory(material, viewing)) {
     return (
@@ -323,6 +333,13 @@ export function StoryPick({ go, openSettings }: ScreenProps) {
               </span>
               <span className="text-base">배우기 {learnCount}</span>
               <span className="text-base">이미 알아요 {knownCount}</span>
+              {usageRequest ? (
+                <span role="status" className="text-base text-muted-foreground">
+                  {usageRequest.error
+                    ? '"왜 이 표현?"을 준비하지 못했어요. 이야기를 시작하면 다시 해 볼게요.'
+                    : '"왜 이 표현?"을 미리 준비하는 중이에요. AI 요청 2번'}
+                </span>
+              ) : null}
             </div>
 
             <ul className="flex flex-col gap-4">
@@ -363,7 +380,7 @@ export function StoryPick({ go, openSettings }: ScreenProps) {
                     {[learnCount > 0 ? `배우기 ${learnCount}개` : '', metCount > 0 ? `다시 만난 표현 ${metCount}개` : '']
                       .filter(Boolean)
                       .join(', ')}
-                    를 이야기에서 풀어요. 시작하면 고른 것을 바꿀 수 없어요. 푸는 동안 설명을 만들어요 (AI 요청 2번).
+                    를 이야기에서 풀어요. 시작하면 고른 것을 바꿀 수 없어요.
                   </p>
                   <Button
                     type="button"

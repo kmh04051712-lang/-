@@ -89,6 +89,11 @@ export interface UsageNote {
   /** 자주 쓰는 상황과 그 예문 */
   when: string
   example: string
+  exampleKo?: string
+  /** 대신 쓰기 쉬운 말과 고르는 법 */
+  compare?: { word: string; note: string }
+  /** 함께 쓰는 말. 없으면 처음 방식으로 만든 짧은 설명이라 새로 만들 수 있다. */
+  partners?: { en: string; ko: string }[]
   /** 어색한 예문, 그 이유, 자연스러운 문장. 따로 다시 확인해 확실한 것만 있다. */
   awkward?: { text: string; note: string; better: string }
   /** 이 문장에서 쓰인 이유 */
@@ -132,6 +137,10 @@ export interface StoryAnswer {
   result: AnswerResult
   /** "차이 보기" 설명 (D5, D21) */
   diffNote?: string
+  /** 푼 날. 학습기록에서 이 답을 찾는 데 쓴다 (D33). */
+  date?: DateString
+  /** 오타여서 내가 정답으로 처리했다 (D33). */
+  accepted?: boolean
 }
 
 export interface Story {

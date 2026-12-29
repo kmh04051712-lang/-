@@ -6,7 +6,7 @@ import { returnedWords } from '@/lib/domain/words'
 import { FakeDirectory } from '@/lib/files/fake-folder'
 import { NotebookFolder } from '@/lib/files/folder'
 import { parseMaterial, toJson } from '@/lib/files/format'
-import { addUsage, explainAnswer, findMaterial, saveAnswers, savePick, saveStatus, saveStories } from '@/lib/files/intake'
+import { addUsage, explainAnswer, findMaterial, saveAccepted, saveAnswers, savePick, saveStatus, saveStories } from '@/lib/files/intake'
 import { readNotebook } from '@/lib/files/notebook'
 import { NotebookStore } from '@/lib/files/store'
 
@@ -73,7 +73,7 @@ describe('차이 보기 (W5)', () => {
     expect(JSON.parse(body.input[1].text)).toMatchObject({ answer: 'other', original: ['word1'], sentence: 'Here is word1.', withAnswer: 'Here is other.' })
     const read = parseMaterial(disk.directories.get('자료')!.files.get(FILE)!.text)
     expect(read.ok && read.value.stories[0].answers).toEqual({
-      'word1-1': { input: 'other', result: 'different', diffNote: '느낌이 달라요.' },
+      'word1-1': { input: 'other', result: 'different', diffNote: '느낌이 달라요.', date: DAY },
     })
   })
 
@@ -95,9 +95,12 @@ describe('차이 보기 (W5)', () => {
 })
 
 describe('왜 이 표현? (D30)', () => {
+  const odd = (text: string, better = `Good ${text}`) => ({ text, note: '이래서요.', better })
   const row = (n: number, change = {}) => ({
-    id: `x${n}`, feeling: '느낌이에요.', when: '이럴 때 써요.', example: `A word${n}.`, here: '여기서는 그래요.',
-    awkward: `Bad word${n}.`, nativeAccepts: 'no', awkwardNote: '이래서요.', better: 'Good.', ...change,
+    id: `x${n}`, feeling: '느낌이에요.', compareWord: 'plain', compareNote: '이럴 때 골라요.', when: '이럴 때 써요.',
+    example: `A word${n}.`, exampleKo: '예문이에요.', here: '여기서는 그래요.',
+    partners: [{ en: `big word${n}`, ko: '큰 말' }, { en: 'no such thing', ko: '없는 말' }],
+    awkward: [odd(`Bad word${n}.`), odd(`Worse word${n}.`)], ...change,
   })
   async function solving() {
     const all = await start(material(4))
@@ -109,50 +112,88 @@ describe('왜 이 표현? (D30)', () => {
   }
 
   /** 첫 요청에는 설명을, 다음 요청에는 문장마다의 판단을 답한다. */
-  const explaining = (rows: unknown[], verdicts: string[]) => {
+  const explaining = (rows: unknown[], judge: (sentence: string) => string) => {
     const make = answering({ items: rows })
-    const check = answering({ items: verdicts.map((verdict, n) => ({ n, use: '', verdict })) })
-    return vi.fn((url: string, init?: RequestInit) => (String(init?.body).includes('copy editor') ? check : make)(url, init))
+    return vi.fn((url: string, init?: RequestInit) => {
+      const body = String(init?.body)
+      if (!body.includes('copy editor')) return make(url, init)
+      const asked: { n: number; text: string }[] = JSON.parse(JSON.parse(body).input[1].text)
+      return answering({ items: asked.map(({ n, text }) => ({ n, use: '', verdict: judge(text) })) })(url, init)
+    })
   }
+  const honest = (sentence: string) => (sentence.startsWith('Good') ? 'fine' : 'odd')
 
   it('배우는 표현만 한 번에 묻고, 자료와 단어장에 저장한다', async () => {
     const { store, disk, now } = await solving()
-    const fetchImpl = explaining(
-      [row(1), row(2, { nativeAccepts: 'yes' }), row(3, { example: 'No such expression.' }), row(9)],
-      ['odd'],
-    )
+    const fetchImpl = explaining([row(1), row(2, { awkward: [] }), row(3, { example: 'No such expression.' }), row(9)], honest)
     await addUsage(store, FILE, 'x1', options(fetchImpl))
     const asked = JSON.parse(JSON.parse(String(fetchImpl.mock.calls[0][1]?.body)).input[1].text).items
     expect(asked.map(({ id }: { id: string }) => id)).toEqual(['x1', 'x2', 'x3'])
     const usage = now().expressions.map((item) => item.usage)
-    expect(usage[0]?.awkward).toEqual({ text: 'Bad word1.', note: '이래서요.', better: 'Good.' })
-    // 원어민이 쓸 만하다고 한 예는 버리고, 예문에 표현이 없으면 설명을 쓰지 않는다.
-    expect(usage[1]).toMatchObject({ feeling: '느낌이에요.' })
+    expect(usage[0]).toMatchObject({
+      compare: { word: 'plain', note: '이럴 때 골라요.' },
+      partners: [{ en: 'big word1', ko: '큰 말' }],
+      awkward: odd('Bad word1.'),
+    })
+    // 예문에 표현이 없으면 설명을 쓰지 않는다.
     expect(usage[1]).not.toHaveProperty('awkward')
     expect(usage[2]).toBeUndefined()
     expect(store.notebook.vocab.words.map(({ sentences }) => Boolean(sentences[0].usage))).toEqual([true, true, false, false])
     expect(parseMaterial(disk.directories.get('자료')!.files.get(FILE)!.text).ok).toBe(true)
 
     // 다시 물으면 빠진 것만 묻고, 다 있으면 부르지 않는다.
-    await addUsage(store, FILE, 'x2', options(answering({ items: [row(3)] })))
+    await addUsage(store, FILE, 'x2', options(explaining([row(3)], honest)))
     await addUsage(store, FILE, 'x2', options(fetchImpl))
     expect(fetchImpl).toHaveBeenCalledTimes(2)
   })
 
-  it('다시 물어 확실하지 않은 어색한 예는 빼고, 문장만 보낸다', async () => {
+  it('어색한 예는 후보 가운데 확실한 첫 번째만 쓰고, 문장만 보내 묻는다', async () => {
     const { store, now } = await solving()
-    const fetchImpl = explaining([row(1), row(2), row(3)], ['odd', 'unsure', 'fine'])
+    const fetchImpl = explaining([row(1), row(2), row(3)], (sentence) => {
+      if (sentence === 'Bad word1.') return 'fine'
+      if (sentence.includes('word2') && !sentence.startsWith('Good')) return 'unsure'
+      // 고친 문장까지 어색하다고 하면 믿을 수 없는 답이다.
+      return sentence.includes('word3') ? 'odd' : honest(sentence)
+    })
     await addUsage(store, FILE, 'x1', options(fetchImpl))
-    expect(now().expressions.map((item) => Boolean(item.usage?.awkward))).toEqual([true, false, false, false])
-    expect(now().expressions[1].usage).toMatchObject({ feeling: '느낌이에요.' })
+    expect(now().expressions.map((item) => item.usage?.awkward?.text)).toEqual(['Worse word1.', undefined, undefined, undefined])
     expect(String(fetchImpl.mock.calls[1][1]?.body)).not.toContain('이래서요')
   })
 
-  it('다시 묻지 못하면 어색한 예만 빼고 저장한다', async () => {
+  it('다시 묻지 못해도 설명은 저장돼 있다', async () => {
     const { store, now } = await solving()
-    await addUsage(store, FILE, 'x1', options(explaining([row(1)], [])))
+    await addUsage(store, FILE, 'x1', options(explaining([row(1)], () => '')))
     expect(now().expressions[0].usage).toMatchObject({ feeling: '느낌이에요.' })
     expect(now().expressions[0].usage).not.toHaveProperty('awkward')
+  })
+
+  it('고르기 전에 만들어 두면 고를 때 단어장에도 들어간다', async () => {
+    const { store } = await start(material(4))
+    await savePick(store, FILE, 'x4', 'known', DAY)
+    const fetchImpl = explaining([row(1), row(2), row(3), row(4)], honest)
+    await addUsage(store, FILE, 'x1', options(fetchImpl))
+    const asked = JSON.parse(JSON.parse(String(fetchImpl.mock.calls[0][1]?.body)).input[1].text).items
+    expect(asked.map(({ id }: { id: string }) => id)).toEqual(['x1', 'x2', 'x3'])
+    await savePick(store, FILE, 'x1', 'learn', DAY)
+    expect(store.notebook.vocab.words.at(-1)?.sentences[0].usage?.awkward?.text).toBe('Bad word1.')
+    // 이야기를 시작해도 다시 묻지 않는다.
+    await savePick(store, FILE, 'x2', 'learn', DAY)
+    await savePick(store, FILE, 'x3', 'learn', DAY)
+    await saveStories(store, FILE, '1')
+    await addUsage(store, FILE, 'x1', options(fetchImpl))
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
+  })
+
+  it('처음 방식의 짧은 설명은 새로 만든다', async () => {
+    const { store, now } = await solving()
+    const thin = { feeling: '짧아요.', when: '요.', example: 'A word1.', here: '요.' }
+    await store.update((notebook) => {
+      const saved = findMaterial(notebook, FILE)!
+      const expressions = saved.expressions.map((item) => ({ ...item, usage: thin }))
+      return { material: { fileName: FILE, material: { ...saved, expressions } } }
+    })
+    await addUsage(store, FILE, 'x1', options(explaining([row(1), row(2), row(3)], honest)))
+    expect(now().expressions[0].usage?.partners).toHaveLength(1)
   })
 
   it('실패해도 이야기는 그대로 풀 수 있다', async () => {
@@ -162,6 +203,43 @@ describe('왜 이 표현? (D30)', () => {
     expect(now()).toEqual(before)
     await saveAnswers(store, FILE, 'x1', { inputs: { x1: ['word1'] }, hinted: [] }, DAY)
     expect(now().stories[0].done).toBe(true)
+  })
+})
+
+describe('오타 정답 처리 (D33)', () => {
+  const setup = async (typed: string[]) => {
+    const all = await start(material(2))
+    for (const id of ['x1', 'x2']) await savePick(all.store, FILE, id, 'learn', DAY)
+    await saveStories(all.store, FILE, '1')
+    await saveAnswers(all.store, FILE, 'x1', { inputs: { x1: typed }, hinted: ['x1'] }, DAY)
+    const state = () => ({
+      answer: all.now().stories[0].answers['word1-1'],
+      records: all.store.notebook.studyLog.records,
+      review: all.store.notebook.vocab.words[0].review,
+    })
+    return { ...all, state }
+  }
+
+  it('답과 학습기록이 함께 바뀌고, 되돌리면 처음과 같다', async () => {
+    const { store, disk, state } = await setup(['wrod1'])
+    const before = state()
+    await saveAccepted(store, FILE, 'x1', true)
+    expect(state().answer).toMatchObject({ input: 'wrod1', result: 'correct', accepted: true })
+    expect(state().records).toEqual([{ ...before.records[0], result: 'correct' }])
+    expect(state().review).toEqual(before.review)
+    expect(parseMaterial(disk.directories.get('자료')!.files.get(FILE)!.text).ok).toBe(true)
+    await saveAccepted(store, FILE, 'x1', true)
+    await saveAccepted(store, FILE, 'x1', false)
+    expect(state()).toEqual(before)
+  })
+
+  it('비운 답과 원래 맞은 답은 바꾸지 않는다', async () => {
+    for (const typed of [[], ['word1']]) {
+      const { store, state } = await setup(typed)
+      const before = state()
+      await saveAccepted(store, FILE, 'x1', typed.length === 0)
+      expect(state()).toEqual(before)
+    }
   })
 })
 

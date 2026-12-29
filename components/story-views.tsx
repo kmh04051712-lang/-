@@ -235,8 +235,18 @@ const RESULT_VIEW: Record<AnswerResult, { label: string; eye: FishEye; tone: Not
   different: { label: '원문과 다름', eye: '?', tone: 'diff', meme: 'differs' },
 }
 
-/** 자세한 설명이 있으면 네 가지로, 없으면 표현을 뽑을 때 받은 한 줄로 보여준다 (D30). */
-function Reason({ item: { usage, reason }, ask }: { item: MaterialExpression; ask?: ReactNode }) {
+/** 자세한 설명이 있으면 나눠서, 만들지 못했을 때만 표현을 뽑을 때 받은 한 줄로 보여준다 (D30). */
+function Reason({ item: { id, usage, reason }, ask }: { item: MaterialExpression; ask?: ReactNode }) {
+  const { usageOf } = useStory()
+  const request = usageOf(id)
+  if (!usage && request && !request.error) {
+    return (
+      <section aria-label="왜 이 표현?" className="flex flex-col gap-2 rounded-lg border bg-card p-4">
+        <h4 className="font-bold">왜 이 표현?</h4>
+        {ask}
+      </section>
+    )
+  }
   if (!usage) {
     return (
       <div className="flex flex-col gap-3">
@@ -247,7 +257,7 @@ function Reason({ item: { usage, reason }, ask }: { item: MaterialExpression; as
       </div>
     )
   }
-  const { feeling, when, example, awkward, here } = usage
+  const { feeling, compare, partners, when, example, exampleKo, awkward, here } = usage
   const english = (text: string) => (
     <span lang="en" className="block text-lg">
       {text}
@@ -261,10 +271,36 @@ function Reason({ item: { usage, reason }, ask }: { item: MaterialExpression; as
         <dd>{here}</dd>
         <dt className="text-muted-foreground">느낌</dt>
         <dd>{feeling}</dd>
+        {compare ? (
+          <>
+            <dt className="text-muted-foreground">
+              <span lang="en">{compare.word}</span> 대신
+            </dt>
+            <dd>{compare.note}</dd>
+          </>
+        ) : null}
+        {partners?.length ? (
+          <>
+            <dt className="text-muted-foreground">함께 쓰는 말</dt>
+            <dd>
+              <ul className="flex flex-col gap-1">
+                {partners.map(({ en, ko }) => (
+                  <li key={en} className="flex flex-wrap items-baseline gap-x-3">
+                    <span lang="en" className="text-lg">
+                      {en}
+                    </span>
+                    <span className="text-muted-foreground">{ko}</span>
+                  </li>
+                ))}
+              </ul>
+            </dd>
+          </>
+        ) : null}
         <dt className="text-muted-foreground">자주 쓰는 상황</dt>
         <dd>
           {when}
           {english(example)}
+          {exampleKo ? <span className="block text-muted-foreground">{exampleKo}</span> : null}
         </dd>
         {awkward ? (
           <>
@@ -278,6 +314,7 @@ function Reason({ item: { usage, reason }, ask }: { item: MaterialExpression; as
           </>
         ) : null}
       </dl>
+      {partners ? null : ask}
       <p className="text-sm text-muted-foreground">AI가 만든 설명이라 틀릴 수 있어요.</p>
     </section>
   )
@@ -290,6 +327,7 @@ function ResultCard({
   answer,
   diff,
   usage,
+  onAccept,
 }: {
   item: MaterialExpression
   /** 전에 배운 표현을 새 문맥에서 푼 것 (D22) */
@@ -300,6 +338,8 @@ function ResultCard({
   diff?: ReactNode
   /** 자세한 설명이 없을 때의 버튼, 기다림, 실패 */
   usage?: ReactNode
+  /** 오타를 정답으로 처리하거나 되돌린다. 없으면 버튼을 뺀다. */
+  onAccept?: (accept: boolean) => void
 }) {
   const { meme } = useMeme()
   const view = RESULT_VIEW[answer.result]
@@ -325,6 +365,18 @@ function ResultCard({
         </p>
         {answer.result === 'correct' ? (
           <>
+            {answer.accepted ? (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <p>
+                  오타라서 정답으로 처리했어요. 내 답: <span lang="en">{answer.input}</span>
+                </p>
+                {onAccept ? (
+                  <Button type="button" variant="outline" onClick={() => onAccept(false)}>
+                    되돌리기
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
             {original}
             <Reason item={item} ask={usage} />
           </>
@@ -338,6 +390,13 @@ function ResultCard({
                 {item.parts.join(' ... ')}
               </dd>
             </dl>
+            {onAccept && canCompare(answer) ? (
+              <div>
+                <Button type="button" variant="outline" onClick={() => onAccept(true)}>
+                  오타예요, 정답 처리
+                </Button>
+              </div>
+            ) : null}
             {answer.result === 'form' && item.formNote ? <p>{item.formNote}</p> : null}
             {answer.diffNote ? (
               <div className="flex flex-col gap-1 rounded-lg border bg-card p-4">
@@ -368,10 +427,11 @@ interface ResultsProps extends PassageProps {
   diffFor?: (item: MaterialExpression) => ReactNode
   /** 자세한 설명이 없는 표현에 보여줄 것 */
   usageFor?: (item: MaterialExpression) => ReactNode
+  onAccept?: (item: MaterialExpression, accept: boolean) => void
 }
 
 /** 채점한 표현과, 빈칸을 채운 대목과 해석 (2-3) */
-export function StoryResults({ sentences, items, cast = [], answerOf, isMet, diffFor, usageFor }: ResultsProps) {
+export function StoryResults({ sentences, items, cast = [], answerOf, isMet, diffFor, usageFor, onAccept }: ResultsProps) {
   return (
     <>
       <div className="flex flex-col gap-4">
@@ -386,6 +446,7 @@ export function StoryResults({ sentences, items, cast = [], answerOf, isMet, dif
               answer={answer}
               diff={diffFor?.(item)}
               usage={usageFor?.(item)}
+              onAccept={onAccept && ((accept) => onAccept(item, accept))}
             />
           ) : null
         })}

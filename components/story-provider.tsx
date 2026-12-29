@@ -8,8 +8,8 @@ import { today } from '@/lib/domain/dates'
 import { folderErrorText } from '@/components/notebook-provider'
 import { draftInputs, EMPTY_DRAFT, type StoryDraft } from '@/lib/domain/blanks'
 import { currentBatch } from '@/lib/domain/picking'
-import { batchOf } from '@/lib/domain/words'
-import { addUsage, explainAnswer, findMaterial, saveAnswers, saveSpeaker, saveStories, saveStoryOptions, type StoryOptions } from '@/lib/files/intake'
+import { batchOf, withoutUsage } from '@/lib/domain/words'
+import { addUsage, explainAnswer, findMaterial, saveAccepted, saveAnswers, saveSpeaker, saveStories, saveStoryOptions, type StoryOptions } from '@/lib/files/intake'
 
 /** "차이 보기"나 자세한 설명을 기다리는 중이거나 실패한 것 */
 export interface AskRequest {
@@ -44,6 +44,8 @@ interface StoryContextValue {
   setOptions: (change: StoryOptions) => void
   /** 그 문장을 말한 사람의 이름을 고친다 (D32). */
   rename: (sentence: number, name: string) => void
+  /** 오타인 답을 정답으로 처리하거나 되돌린다 (D33). */
+  accept: (id: string, on: boolean) => void
 }
 
 const StoryContext = createContext<StoryContextValue | null>(null)
@@ -144,6 +146,9 @@ export function StoryProvider({ children }: { children: ReactNode }) {
   const usageOf = useCallback((id: string) => asks[usageKey(id)], [asks, usageKey])
   const askUsage = useCallback(
     async (id: string) => {
+      const saved = store && findMaterial(store.notebook, fileName)
+      const batch = saved && batchOf(saved, id)
+      if (!batch || withoutUsage(saved, batch).length === 0) return
       if (store && fileName) await ask(usageKey(id), (options) => addUsage(store, fileName, id, options))
     },
     [store, fileName, ask, usageKey],
@@ -165,6 +170,13 @@ export function StoryProvider({ children }: { children: ReactNode }) {
     [store, fileName, save],
   )
 
+  const accept = useCallback(
+    (id: string, on: boolean) => {
+      if (store && fileName) void save(() => saveAccepted(store, fileName, id, on))
+    },
+    [store, fileName, save],
+  )
+
   const begin = useCallback(
     async (part: string) => {
       if (!store || !fileName) return
@@ -172,7 +184,7 @@ export function StoryProvider({ children }: { children: ReactNode }) {
       await save(
         () => saveStories(store, fileName, part),
         () => {
-          // 빈칸을 푸는 동안 채점 뒤에 볼 설명을 준비한다 (D30).
+          // 고르는 동안 준비하지 못했으면 푸는 동안 다시 해 본다 (D30).
           const saved = findMaterial(store.notebook, fileName)
           const batch = saved && currentBatch(saved, part)
           const first = batch && [...batch.items, ...(batch.met ?? [])][0]
@@ -194,12 +206,14 @@ export function StoryProvider({ children }: { children: ReactNode }) {
         () => saveAnswers(store, fileName, first, { inputs, hinted: draft.meaning }, today()),
         () => {
           setShown(first)
+          // 전에 시작한 이야기에는 설명이 없다. 실패한 적이 있으면 "다시 시도"에 맡긴다.
+          if (!usageOf(first)) void askUsage(first)
           setDrafts(({ [key]: _done, ...rest }) => rest)
           window.scrollTo({ top: 0 })
         },
       )
     },
-    [store, fileName, material, drafts, stay, save],
+    [store, fileName, material, drafts, stay, save, usageOf, askUsage],
   )
   const next = useCallback(() => {
     setShown(null)
@@ -207,8 +221,8 @@ export function StoryProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const value = useMemo<StoryContextValue>(
-    () => ({ draftOf, setDraft, graded: shown, begin, check, next, saving, error, diffOf, explain, usageOf, askUsage, wordBlanks, showKo, setOptions, rename }),
-    [draftOf, setDraft, shown, begin, check, next, saving, error, diffOf, explain, usageOf, askUsage, wordBlanks, showKo, setOptions, rename],
+    () => ({ draftOf, setDraft, graded: shown, begin, check, next, saving, error, diffOf, explain, usageOf, askUsage, wordBlanks, showKo, setOptions, rename, accept }),
+    [draftOf, setDraft, shown, begin, check, next, saving, error, diffOf, explain, usageOf, askUsage, wordBlanks, showKo, setOptions, rename, accept],
   )
 
   return <StoryContext.Provider value={value}>{children}</StoryContext.Provider>

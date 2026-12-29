@@ -200,7 +200,7 @@ export function answerStory(now: StudyState, first: string, { inputs, hinted }: 
   for (const item of storyItems(now.material, story)) {
     const mine = inputs[item.id] ?? []
     const result = gradeAnswer(mine, item)
-    answers[item.wordId!] = { input: joinInputs(mine), result }
+    answers[item.wordId!] = { input: joinInputs(mine), result, date }
     records.push({ date, wordId: item.wordId!, quiz: 'story', result, hint: hinted.includes(item.id) })
   }
 
@@ -221,6 +221,42 @@ export function answerStory(now: StudyState, first: string, { inputs, hinted }: 
           ? { ...word, review: { interval: 1 as const, due: addDays(date, 1) } }
           : word,
       ),
+    },
+  }
+}
+
+/**
+ * 오타로 "원문과 다름"이 된 답을 정답으로 처리하거나 되돌린다 (D33). 학습기록의 결과도 함께 바꾼다.
+ * 복습 날짜는 처음 푼 날로 정하므로 바뀌지 않는다. id는 MaterialExpression.id다.
+ */
+export function acceptAnswer(
+  { material, studyLog }: Pick<StudyState, 'material' | 'studyLog'>,
+  id: string,
+  accept: boolean,
+): Pick<StudyState, 'material' | 'studyLog'> {
+  const found = solvedStory(material, id)
+  const wordId = material.expressions.find((item) => item.id === id)?.wordId
+  if (!found || !wordId || (accept ? !canCompare(found.answer) : !found.answer.accepted)) return { material, studyLog }
+
+  const { accepted: _accepted, ...rest } = found.answer
+  const answer: StoryAnswer = accept ? { ...rest, result: 'correct', accepted: true } : { ...rest, result: 'different' }
+  const at = studyLog.records.findLastIndex(
+    (record) =>
+      record.wordId === wordId &&
+      record.quiz === 'story' &&
+      record.result === found.answer.result &&
+      (!rest.date || record.date === rest.date),
+  )
+  return {
+    material: {
+      ...material,
+      stories: material.stories.map((item) =>
+        item === found.story ? { ...item, answers: { ...item.answers, [wordId]: answer } } : item,
+      ),
+    },
+    studyLog: {
+      ...studyLog,
+      records: studyLog.records.map((record, index) => (index === at ? { ...record, result: answer.result } : record)),
     },
   }
 }

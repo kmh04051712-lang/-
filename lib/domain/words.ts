@@ -1,6 +1,6 @@
 import { addDays } from '@/lib/domain/dates'
 import { metExpressions } from '@/lib/domain/picking'
-import { storiesOf, storyItems } from '@/lib/domain/story'
+import { metOf, storiesOf, storyItems } from '@/lib/domain/story'
 import type {
   DateString,
   MaterialExpression,
@@ -70,11 +70,21 @@ export const expressionOf = (
 ): MaterialExpression | undefined =>
   material.expressions.find((item) => item.wordId === wordId && item.sentence === source?.sentence)
 
-/** 이 묶음의 이야기에 나오지만 아직 자세한 설명이 없는 표현 (D30) */
-export const withoutUsage = (material: MaterialFile, batch: PickBatch): MaterialExpression[] =>
-  storiesOf(material, batch)
-    .flatMap((story) => storyItems(material, story))
-    .filter(({ usage }) => !usage)
+/**
+ * 이 묶음에서 아직 자세한 설명이 없는 표현. 처음 방식의 짧은 설명도 새로 만든다 (D30).
+ * 이야기를 시작하기 전에는 고를 표현과 다시 만난 표현이고, "이미 알아요"를 누른 것은 뺀다.
+ */
+export function withoutUsage(material: MaterialFile, batch: PickBatch): MaterialExpression[] {
+  const stories = storiesOf(material, batch)
+  const met = metOf(material, batch)
+  const items =
+    stories.length > 0
+      ? stories.flatMap((story) => storyItems(material, story))
+      : material.expressions.filter(
+          ({ id }) => (batch.items.includes(id) && batch.choices[id] !== 'known') || met.includes(id),
+        )
+  return items.filter(({ usage }) => !usage?.partners)
+}
 
 export const batchOf = (material: MaterialFile, id: string): PickBatch | undefined =>
   material.batches.find(({ items, met }) => items.includes(id) || met?.includes(id))

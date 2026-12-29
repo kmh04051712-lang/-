@@ -36,13 +36,17 @@ interface StreamEvent {
   error?: { code?: string; message?: string }
 }
 
-/** 요청이 잠시 몰리면 2번까지 다시 한다 (PRD 7장). */
-const RETRY_DELAYS = [5_000, 20_000]
+/** 요청이 잠시 몰리면 4번까지, 2분 남짓 다시 한다 (PRD 7장). */
+const RETRY_DELAYS = [5_000, 20_000, 40_000, 60_000]
+export const MAX_RETRIES = RETRY_DELAYS.length
 /**
  * 이만큼 아무것도 오지 않으면 끊고 요청이 몰린 것으로 본다. 답도 오류도 없이 멈춘 적이 있다 (2026-12-29).
  * 10분 영상은 첫 답까지 1분 넘게 걸리기도 해서 넉넉히 둔다.
  */
 const STALL_AFTER = 180_000
+const STALLED = '오래 기다려도 답이 없어요.'
+/** 멈춘 요청은 한 번에 3분씩 걸려서 2번까지만 다시 한다. */
+const MAX_STALL_RETRIES = 2
 
 const isAbort = (error: unknown) => error instanceof DOMException && error.name === 'AbortError'
 
@@ -67,11 +71,13 @@ function wait(ms: number, signal?: AbortSignal): Promise<void> {
  */
 export async function askGemini(body: Record<string, unknown>, options: GeminiOptions): Promise<GeminiResult> {
   const delays = options.retryDelays ?? RETRY_DELAYS
+  let stalls = 0
   for (let attempt = 0; ; attempt += 1) {
     try {
       return await askOnce(body, options)
     } catch (error) {
       if (!(error instanceof AiError) || error.kind !== 'busy' || attempt >= delays.length) throw error
+      if (error.detail === STALLED && ++stalls > MAX_STALL_RETRIES) throw error
       options.onRetry?.(attempt + 1)
       await wait(delays[attempt], options.signal)
     }
@@ -110,7 +116,7 @@ async function askOnce(body: Record<string, unknown>, options: GeminiOptions): P
       if (event.event_type === 'interaction.completed') end = event.interaction
     }
   } catch (error) {
-    if (stalled.signal.aborted && !signal?.aborted) throw new AiError('busy', '오래 기다려도 답이 없어요.')
+    if (stalled.signal.aborted && !signal?.aborted) throw new AiError('busy', STALLED)
     if (error instanceof AiError || isAbort(error)) throw error
     // 연결이 안 되거나 받는 도중에 끊기면 fetch는 TypeError를 던진다.
     if (error instanceof TypeError) throw new AiError('offline', error.message)

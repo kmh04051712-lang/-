@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { AiError, classifyError } from '@/lib/ai/errors'
-import { askGemini } from '@/lib/ai/gemini'
+import { askGemini, MAX_RETRIES } from '@/lib/ai/gemini'
 import { transcribeRequest } from '@/lib/ai/transcribe'
 
 const KEY = 'test-key'
@@ -55,12 +55,44 @@ describe('askGemini', () => {
     await expect(ask(async () => stream(events))).rejects.toMatchObject({ kind: 'truncated' })
   })
 
-  it('몰리면 2번까지 다시 한다', async () => {
+  it('몰리면 정한 횟수까지 다시 한다', async () => {
     const onRetry = vi.fn()
     const fetchImpl = vi.fn(async () => failure(503, 'service_unavailable'))
     await expect(ask(fetchImpl, { onRetry })).rejects.toMatchObject({ kind: 'busy' })
     expect(fetchImpl).toHaveBeenCalledTimes(3)
     expect(onRetry.mock.calls).toEqual([[1], [2]])
+  })
+
+  it('처음 값은 5, 20, 40, 60초 뒤로 4번이다', async () => {
+    vi.useFakeTimers()
+    try {
+      const start = Date.now()
+      const at: number[] = []
+      const result = ask(
+        async () => {
+          at.push((Date.now() - start) / 1000)
+          return failure(503, 'service_unavailable')
+        },
+        { retryDelays: undefined },
+      ).catch((error: unknown) => error)
+      await vi.runAllTimersAsync()
+      expect(await result).toMatchObject({ kind: 'busy' })
+      expect(at).toEqual([0, 5, 25, 65, 125])
+      expect(at.length - 1).toBe(MAX_RETRIES)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('답 없이 멈춘 요청은 2번까지만 다시 한다', async () => {
+    const fetchImpl = vi.fn(
+      (_url: unknown, init?: RequestInit) =>
+        new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal!.reason))),
+    )
+    await expect(
+      ask(fetchImpl as typeof fetch, { stallAfter: 5, retryDelays: [0, 0, 0, 0] }),
+    ).rejects.toMatchObject({ kind: 'busy' })
+    expect(fetchImpl).toHaveBeenCalledTimes(3)
   })
 
   it('다시 해서 되면 그 답을 쓴다', async () => {

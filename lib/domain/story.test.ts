@@ -108,8 +108,8 @@ describe('풀고 기록하기 (W3, W4)', () => {
     expect(phase(now)).toBe('done')
 
     expect(storiesOf(now.material, now.material.batches[0]).map(({ answers }) => answers)).toEqual([
-      { 'w-1': { input: 'Alpha', result: 'correct' } },
-      { 'w-2': { input: 'alpha', result: 'different' } },
+      { 'w-1': { input: 'Alpha', result: 'correct', date: '2026-12-30' } },
+      { 'w-2': { input: 'alpha', result: 'different', date: '2026-12-30' } },
     ])
     expect(now.studyLog.records).toEqual([
       { date: '2026-12-30', wordId: 'w-1', quiz: 'story', result: 'correct', hint: false },

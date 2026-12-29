@@ -24,7 +24,7 @@ const CASES: ErrorCase[] = [
     id: 'retry',
     fish: <FishBubbles text={staticFish()} bubbles={['.', 'o']} />,
     memeKey: 'reading',
-    text: '요청이 잠시 몰려서 기다리고 있어요. 다시 시도 1/2',
+    text: '구글이 지금 요청을 바로 받지 못해요. 키나 자료의 문제는 아니에요. 기다렸다가 다시 하는 중이에요. 1/4',
   },
   {
     id: 'limit',
