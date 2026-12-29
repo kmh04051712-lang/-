@@ -44,14 +44,14 @@ const GAP = 60
 
 /**
  * AI가 자막처럼 잘게 끊은 조각을 문장으로 잇는다. 시간은 첫 조각의 것이다.
- * 말이 끊긴 표시(—)로 끝나거나 대화가 바뀌면 잇지 않는다.
+ * 말이 끊긴 표시(—)로 끝나거나 대화나 화자가 바뀌면 잇지 않는다.
  */
 export function joinFragments(transcript: Transcript): DialogueSentence[] {
   const joined: DialogueSentence[] = []
   for (const [dialogue, { topic, sentences }] of transcript.dialogues.entries()) {
     let open: DialogueSentence | null = null
     for (const sentence of sentences) {
-      if (open && `${open.text} ${sentence.text}`.split(/\s+/).length <= MAX_JOINED_WORDS) {
+      if (open && open.speaker === sentence.speaker && `${open.text} ${sentence.text}`.split(/\s+/).length <= MAX_JOINED_WORDS) {
         open.text = `${open.text} ${sentence.text}`
         open.clear &&= sentence.clear
       } else {

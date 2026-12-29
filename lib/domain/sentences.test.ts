@@ -17,7 +17,7 @@ describe('splitSentences', () => {
     ['We left at 5 p.m. The train was late.', 2],
     ['The U.S. Army arrived. It costs $3.50 now.', 2],
     ['I like tea, e.g. Earl Grey. No. I mean it.', 3],
-    ['"Wait!" he said. "What?" she asked.', 1],
+    ['"Wait!" he said. "What?" she asked.', 2],
     ['Well... maybe not. Really?! Yes!', 3],
     ['i went home. it was late.', 2],
     ['One line\nwrapped here.\n\nA title without a dot\n\nEnd.', 3],

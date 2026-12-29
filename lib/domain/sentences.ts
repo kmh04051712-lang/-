@@ -14,6 +14,12 @@ const STARTERS = new Set(
   ),
 )
 const SPEECH = 'said|asked|replied|answered|whispered|shouted|yelled|added|told|cried|murmured|muttered'
+/** 다음 따옴표 뒤에도 말한 사람이 따로 있으면 다른 사람의 말일 수 있다. */
+const OWN_TAG = new RegExp(`^["“][^"”]*["”]\\s+(?:[\\w'’]+\\s+){0,2}(?:${SPEECH})\\b`)
+/** 따옴표 바로 뒤의 Nora shouted. */
+const TAG_NEXT = new RegExp(`^(?:[A-Z][\\w'’]+\\s+){1,2}(?:${SPEECH})\\b`)
+/** 줄 앞의 "Nora: " */
+const LABEL = /^[ \t]*([A-Z][\w.'’-]*(?: [A-Z][\w.'’-]*){0,2}):[ \t]+\S/gm
 /** "..." she said. 처럼 말한 사람으로 끝난 곳 */
 const SPEECH_TAG = new RegExp(`[,?!.…][”"]\\s+(?:[\\w'’]+\\s+){0,3}(?:${SPEECH})(?:\\s+[\\w'’]+){0,3}\\.$`)
 
@@ -21,8 +27,10 @@ function endsSentence(before: string, end: string, next: string): boolean {
   const lower = /^[a-z]/.test(next)
   // "Wait!" he said. / Well... maybe
   if (lower && (/["'”’)\]]$/.test(end) || /…|\.\./.test(end))) return false
+  // "You're a lifesaver!" Nora shouted.
+  if (/[!?…]["”]$/.test(end) && TAG_NEXT.test(next)) return false
   // "Don't worry," she said. "We'll be fine." 은 한 사람의 말이라 나누지 않는다 (기획서의 예시).
-  if (/^["“]/.test(next) && SPEECH_TAG.test(before)) return false
+  if (/^["“]/.test(next) && SPEECH_TAG.test(before) && !OWN_TAG.test(next)) return false
   if (end !== '.') return true
 
   const words = before.slice(0, -1).split(/\s+/)
@@ -43,7 +51,10 @@ function endsSentence(before: string, end: string, next: string): boolean {
 /** 붙여 넣은 글을 문장으로 나눈다. 빈 줄은 늘 경계이고, 줄바꿈 하나는 띄어쓰기로 본다. */
 export function splitSentences(text: string): string[] {
   const sentences: string[] = []
-  for (const block of text.replace(/\r\n?/g, '\n').split(/\n\s*\n/)) {
+  const lines = text.replace(/\r\n?/g, '\n')
+  // "Nora: ..."로 적은 대본은 줄마다 다른 사람의 말이라 잇지 않는다.
+  const script = new Set(Array.from(lines.matchAll(LABEL), ([, name]) => name)).size > 1
+  for (const block of (script ? lines.replace(LABEL, '\n$&') : lines).split(/\n\s*\n/)) {
     const paragraph = block.replace(/\s+/g, ' ').trim()
     let start = 0
     for (const match of paragraph.matchAll(/([.!?…]+["'”’)\]]*)\s/g)) {

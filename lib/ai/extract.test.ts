@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { extractRequest, parseExtraction } from '@/lib/ai/extract'
-import { textMaterial } from '@/lib/domain/picking'
+import { addExtraction, textMaterial } from '@/lib/domain/picking'
 import { VOCAB_WORD } from '@/lib/domain/types.examples'
 import type { VocabWord } from '@/lib/domain/types'
 
@@ -90,4 +90,23 @@ it('단어장의 번호와 뜻만 보내고, 글은 지시문과 나눠 보낸�
   expect(JSON.parse(input[1].text).notebook).toEqual([
     { id: 'figure-out-1', text: 'figure out', meaning: '방법을 찾아내다', status: 'learning' },
   ])
+})
+
+describe('화자 (D32)', () => {
+  const input = { model: 'm', level: 'B1' as const, sentences, known: [] }
+
+  it('붙여 넣은 글에서만 화자를 묻는다', () => {
+    expect(JSON.stringify(extractRequest({ ...input, askSpeakers: true }))).toContain('speaker')
+    expect(JSON.stringify(extractRequest(input))).not.toContain('speaker')
+  })
+
+  it('답한 화자를 글 자료의 문장에 넣고, 지문은 비워 둔다', () => {
+    const rows = translations.map((row, index) => ({ ...row, speaker: ['Ben', '', 'woman'][index] }))
+    const extraction = parseExtraction(JSON.stringify({ translations: rows, expressions: [figure] }), { sentences, known: [] })
+    const text = textMaterial("We'll figure something out. It turned out fine. We gave up.", 't', '2026-12-29')
+    expect(addExtraction(text, '1', extraction).sentences.map(({ speaker }) => speaker)).toEqual(['Ben', undefined, 'A'])
+    // 영상은 받아쓸 때 들은 화자를 지킨다.
+    const video = { ...text, source: { ...text.source, kind: 'video' as const } }
+    expect(addExtraction(video, '1', extraction).sentences.some(({ speaker }) => speaker)).toBe(false)
+  })
 })

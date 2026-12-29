@@ -6,6 +6,7 @@ import { DiffAsk, UsageAsk } from '@/components/diff-ask'
 import { Fish, progressFish } from '@/components/fish'
 import { useStory } from '@/components/story-provider'
 import { BlanksView, GradeView, StoryResults } from '@/components/story-views'
+import { castOf } from '@/lib/domain/speakers'
 import { solvedStory, storiesOf, storyItems } from '@/lib/domain/story'
 import type { AnswerResult, MaterialExpression, MaterialFile, PickBatch, Story } from '@/lib/domain/types'
 import type { ScreenProps } from '@/lib/screens'
@@ -22,6 +23,7 @@ export function useCurrentStory(material: MaterialFile | undefined, batch: PickB
 }
 
 const passage = (material: MaterialFile, story: Story) => ({
+  cast: castOf(material, material.sentences.find(({ id }) => id === story.sentences[0])),
   items: storyItems(material, story),
   isMet: ({ id }: MaterialExpression) => material.batches.some(({ met }) => met?.includes(id)),
   sentences: material.sentences.filter(({ id }) => story.sentences.includes(id)),
@@ -37,6 +39,7 @@ export function StoryPlay({ material, current: { story, first, stories, graded }
   const { draftOf, setDraft, check, next, saving, error } = useStory()
   const pieces = passage(material, story)
   const view = {
+    cast: pieces.cast,
     items: pieces.items,
     sentences: pieces.sentences,
     heading: `이야기 대목 ${stories.indexOf(story) + 1}/${stories.length}`,

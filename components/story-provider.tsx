@@ -9,7 +9,7 @@ import { folderErrorText } from '@/components/notebook-provider'
 import { draftInputs, EMPTY_DRAFT, type StoryDraft } from '@/lib/domain/blanks'
 import { currentBatch } from '@/lib/domain/picking'
 import { batchOf } from '@/lib/domain/words'
-import { addUsage, explainAnswer, findMaterial, saveAnswers, saveStories, saveStoryOptions, type StoryOptions } from '@/lib/files/intake'
+import { addUsage, explainAnswer, findMaterial, saveAnswers, saveSpeaker, saveStories, saveStoryOptions, type StoryOptions } from '@/lib/files/intake'
 
 /** "차이 보기"나 자세한 설명을 기다리는 중이거나 실패한 것 */
 export interface AskRequest {
@@ -42,6 +42,8 @@ interface StoryContextValue {
   /** 푸는 동안 문장 밑에 해석을 보이는지 (D31) */
   showKo: boolean
   setOptions: (change: StoryOptions) => void
+  /** 그 문장을 말한 사람의 이름을 고친다 (D32). */
+  rename: (sentence: number, name: string) => void
 }
 
 const StoryContext = createContext<StoryContextValue | null>(null)
@@ -156,6 +158,13 @@ export function StoryProvider({ children }: { children: ReactNode }) {
     [store, save],
   )
 
+  const rename = useCallback(
+    (sentence: number, name: string) => {
+      if (store && fileName) void save(() => saveSpeaker(store, fileName, sentence, name))
+    },
+    [store, fileName, save],
+  )
+
   const begin = useCallback(
     async (part: string) => {
       if (!store || !fileName) return
@@ -198,8 +207,8 @@ export function StoryProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const value = useMemo<StoryContextValue>(
-    () => ({ draftOf, setDraft, graded: shown, begin, check, next, saving, error, diffOf, explain, usageOf, askUsage, wordBlanks, showKo, setOptions }),
-    [draftOf, setDraft, shown, begin, check, next, saving, error, diffOf, explain, usageOf, askUsage, wordBlanks, showKo, setOptions],
+    () => ({ draftOf, setDraft, graded: shown, begin, check, next, saving, error, diffOf, explain, usageOf, askUsage, wordBlanks, showKo, setOptions, rename }),
+    [draftOf, setDraft, shown, begin, check, next, saving, error, diffOf, explain, usageOf, askUsage, wordBlanks, showKo, setOptions, rename],
   )
 
   return <StoryContext.Provider value={value}>{children}</StoryContext.Provider>

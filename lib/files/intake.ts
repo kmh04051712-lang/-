@@ -36,6 +36,7 @@ import type {
   SettingsFile,
   WordStatus,
 } from '@/lib/domain/types'
+import { renameSpeaker } from '@/lib/domain/speakers'
 import { batchOf, changeStatus, withoutUsage, withUsage } from '@/lib/domain/words'
 import { allSentences, type ReadRange } from '@/lib/domain/transcript'
 import { parseVideoId } from '@/lib/domain/youtube'
@@ -121,12 +122,17 @@ export async function saveVideo(
   return saveNew(store, material)
 }
 
-async function extractFrom({ notebook }: NotebookStore, sentences: MaterialSentence[], options: GeminiOptions) {
+async function extractFrom(
+  { notebook }: NotebookStore,
+  sentences: MaterialSentence[],
+  options: GeminiOptions,
+  askSpeakers = false,
+) {
   const { settings, vocab } = notebook
   if (!settings) throw new Error('설정을 읽지 못했어요.')
   const known = wordsInText(vocab, sentences)
   try {
-    return await extractExpressions({ model: settings.model, level: settings.level, sentences, known }, options)
+    return await extractExpressions({ model: settings.model, level: settings.level, sentences, known, askSpeakers }, options)
   } catch (error) {
     // 저작권 안내는 영상을 받아쓸 때만 맞는 말이다.
     if (error instanceof AiError && error.kind === 'copyright') throw new AiError('blocked', error.detail)
@@ -150,6 +156,7 @@ export async function extractInto(
     store,
     partSentences(saved, part.no).filter(({ skip }) => !skip),
     options,
+    saved.source.kind === 'text',
   )
   await store.update((notebook) => {
     const material = addExtraction(need(notebook, fileName), part.no, extraction)
@@ -348,3 +355,9 @@ export type StoryOptions = Pick<SettingsFile, 'wordBlanks' | 'showKo'>
 /** 단어마다 빈칸을 둘지, 해석을 보일지 저장한다 (D29, D31). */
 export const saveStoryOptions = (store: NotebookStore, change: StoryOptions) =>
   store.update(({ settings }) => (settings ? { settings: { ...settings, ...change } } : {}))
+
+/** 화자의 이름을 고친다 (D32). sentence는 그 사람이 말한 문장의 번호다. */
+export const saveSpeaker = (store: NotebookStore, fileName: string, sentence: number, name: string) =>
+  store.update((notebook) => ({
+    material: { fileName, material: renameSpeaker(need(notebook, fileName), sentence, name) },
+  }))

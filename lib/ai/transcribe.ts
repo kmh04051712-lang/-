@@ -22,6 +22,7 @@ Rules:
 - "clear" is false if any word is hard to hear, is a guess, or if the sentence is cut off. Otherwise it is true. Never invent words to fill a gap.
 - Group consecutive sentences about the same subject into one dialogue.
 - Decide "opens" for every sentence. If the sentence opens a new exchange, write a short Korean title for that exchange, 20 characters or fewer. Otherwise write "". These open a new exchange: the host's or interviewer's next question, or the remark that leads into it, even if it follows up on the last answer; in a talk by one person, the first sentence of the next story, example or argument. These do not: any sentence inside an answer or a story, a short reaction such as "Yeah", or a quick clarifying question. An exchange usually lasts 20 seconds to 2 minutes, so a clip of several minutes has several.
+- "speaker" is who says the sentence, judged by the voice and by who answers whom. Use the person's real name if it is spoken, shown on screen, or given in the video ("Chris", not "Host"). If you cannot tell the name, use "A" for the first unnamed voice, "B" for the second, and so on. Always write the same person the same way. Start a new item whenever the speaker changes, even for a short reply such as "Yeah.".
 - "topic" is a short Korean title for the dialogue, 20 characters or fewer.`
 
 const SCHEMA = {
@@ -39,11 +40,12 @@ const SCHEMA = {
               type: 'object',
               properties: {
                 time: { type: 'string', description: 'Start time as MM:SS' },
+                speaker: { type: 'string', description: 'Name, or A, B, C' },
                 text: { type: 'string', description: 'The sentence in English, verbatim' },
                 clear: { type: 'boolean', description: 'False if hard to hear or cut off' },
                 opens: { type: 'string', description: 'Korean title if this sentence opens a new exchange, otherwise empty' },
               },
-              required: ['time', 'text', 'clear', 'opens'],
+              required: ['time', 'speaker', 'text', 'clear', 'opens'],
             },
           },
         },

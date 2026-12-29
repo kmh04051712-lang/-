@@ -7,6 +7,7 @@ import { useMeme } from '@/components/meme-provider'
 import { Notice, type NoticeTone } from '@/components/notice'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Turns } from '@/components/turns'
 import { useStory } from '@/components/story-provider'
 import { draftInputs, wordsOf, type StoryDraft } from '@/lib/domain/blanks'
 import { canCompare, toSegments, type Segment } from '@/lib/domain/story'
@@ -17,6 +18,8 @@ interface PassageProps {
   sentences: MaterialSentence[]
   /** 이 대목의 빈칸이 되는 표현. 원문 순서다. */
   items: MaterialExpression[]
+  /** 이 부분에서 말하는 사람들. 둘보다 적으면 비어 있다 (D32). */
+  cast?: string[]
 }
 
 interface HeadingProps {
@@ -88,6 +91,7 @@ const add = (list: string[], id: string) => (list.includes(id) ? list : [...list
 export function BlanksView({
   sentences,
   items,
+  cast = [],
   heading,
   done,
   total,
@@ -123,7 +127,7 @@ export function BlanksView({
     event.preventDefault()
     // 빈 칸에서 누른 스페이스는 무시해, 습관처럼 두 번 눌러도 칸을 건너뛰지 않는다.
     if (space && !event.currentTarget.value.trim()) return
-    const inputs = Array.from(passage.current?.querySelectorAll('input') ?? [])
+    const inputs = Array.from(passage.current?.querySelectorAll<HTMLInputElement>('input[data-blank]') ?? [])
     const next = inputs[inputs.indexOf(event.currentTarget) + 1]
     if (next) next.focus()
     else if (!space) checkButton.current?.focus()
@@ -149,35 +153,39 @@ export function BlanksView({
         />
       </div>
 
-      <section ref={passage} aria-label="이야기" className="flex flex-col gap-1 rounded-xl border bg-card p-6">
-        {rows.map(({ sentence, segments }) => (
-          <div key={sentence.id}>
-            <p lang="en" className="text-xl leading-[2.2]">
-              {segments.map((segment, index) =>
-                typeof segment === 'string' ? (
-                  <span key={index}>{segment}</span>
-                ) : (
-                  // 칸의 너비를 모두 같게 해 글자 수가 답을 알려주지 않게 한다 (W2).
-                  <Input
-                    key={index}
-                    aria-label={`빈칸 ${numberOf(segment.item.id, segment.part)}`}
-                    value={draftInputs(draft, segment.item, wordBlanks)[segment.part] ?? ''}
-                    onChange={(event) => write(segment.item, segment.part, event.target.value)}
-                    onFocus={() => setFocused(segment.item.id)}
-                    onKeyDown={moveOn}
-                    readOnly={busy}
-                    autoComplete="off"
-                    autoCapitalize="off"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    className="mx-1 inline-block h-10 w-36 px-2 align-baseline text-xl"
-                  />
-                ),
-              )}
-          </p>
-            {showKo && sentence.ko ? <p className="mb-3 text-base text-muted-foreground">{sentence.ko}</p> : null}
-          </div>
-        ))}
+      <section ref={passage} aria-label="이야기" className="flex flex-col gap-3 rounded-xl border bg-card p-6">
+        <Turns items={rows} sentenceOf={({ sentence }) => sentence} cast={cast}>
+          {({ sentence, segments }, name) => (
+            <div key={sentence.id}>
+              <p lang="en" className="text-xl leading-[2.2]">
+                {name}
+                {segments.map((segment, index) =>
+                  typeof segment === 'string' ? (
+                    <span key={index}>{segment}</span>
+                  ) : (
+                    // 칸의 너비를 모두 같게 해 글자 수가 답을 알려주지 않게 한다 (W2).
+                    <Input
+                      key={index}
+                      data-blank
+                      aria-label={`빈칸 ${numberOf(segment.item.id, segment.part)}`}
+                      value={draftInputs(draft, segment.item, wordBlanks)[segment.part] ?? ''}
+                      onChange={(event) => write(segment.item, segment.part, event.target.value)}
+                      onFocus={() => setFocused(segment.item.id)}
+                      onKeyDown={moveOn}
+                      readOnly={busy}
+                      autoComplete="off"
+                      autoCapitalize="off"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      className="mx-1 inline-block h-10 w-36 px-2 align-baseline text-xl"
+                    />
+                  ),
+                )}
+              </p>
+              {showKo && sentence.ko ? <p className="mb-3 text-base text-muted-foreground">{sentence.ko}</p> : null}
+            </div>
+          )}
+        </Turns>
       </section>
 
       {current ? (
@@ -363,7 +371,7 @@ interface ResultsProps extends PassageProps {
 }
 
 /** 채점한 표현과, 빈칸을 채운 대목과 해석 (2-3) */
-export function StoryResults({ sentences, items, answerOf, isMet, diffFor, usageFor }: ResultsProps) {
+export function StoryResults({ sentences, items, cast = [], answerOf, isMet, diffFor, usageFor }: ResultsProps) {
   return (
     <>
       <div className="flex flex-col gap-4">
@@ -385,22 +393,25 @@ export function StoryResults({ sentences, items, answerOf, isMet, diffFor, usage
 
       <section aria-label="완성된 대목" className="flex flex-col gap-4 rounded-xl border bg-card p-6">
         <h3 className="text-base font-bold">대목 전체와 해석</h3>
-        {sentences.map((sentence) => (
-          <div key={sentence.id} className="flex flex-col gap-1">
-            <p lang="en" className="text-xl">
-              {toSegments(sentence, items).map((segment, index) =>
-                typeof segment === 'string' ? (
-                  <span key={index}>{segment}</span>
-                ) : (
-                  <strong key={index} className="font-bold">
-                    {segment.text}
-                  </strong>
-                ),
-              )}
-            </p>
-            {sentence.ko ? <p className="text-base text-muted-foreground">{sentence.ko}</p> : null}
-          </div>
-        ))}
+        <Turns items={sentences} sentenceOf={(sentence) => sentence} cast={cast}>
+          {(sentence, name) => (
+            <div key={sentence.id} className="mb-2 flex flex-col gap-1">
+              <p lang="en" className="text-xl">
+                {name}
+                {toSegments(sentence, items).map((segment, index) =>
+                  typeof segment === 'string' ? (
+                    <span key={index}>{segment}</span>
+                  ) : (
+                    <strong key={index} className="font-bold">
+                      {segment.text}
+                    </strong>
+                  ),
+                )}
+              </p>
+              {sentence.ko ? <p className="text-base text-muted-foreground">{sentence.ko}</p> : null}
+            </div>
+          )}
+        </Turns>
       </section>
     </>
   )

@@ -13,6 +13,8 @@ export interface ExtractInput {
   sentences: MaterialSentence[]
   /** 단어장의 표현 가운데 이 글에 나오는 것 (X4) */
   known: VocabWord[]
+  /** 붙여 넣은 글은 화자도 함께 묻는다. 영상은 받아쓸 때 이미 들었다 (D32). */
+  askSpeakers?: boolean
 }
 
 const TARGET: Record<Level, string> = {
@@ -44,6 +46,10 @@ const RULES = `You prepare study notes for a Korean learner of English. The inpu
 - Always include notebook entries with "status": "learning" when they appear with the same meaning, whatever their level.
 - Never choose an expression with the same meaning as an entry with "status": "known".`
 
+const SPEAKER_RULES = `
+
+4. "speaker" in each translation item: who says the quoted or spoken words in that sentence. Use the person's name if the text gives it anywhere ("Ben"). If the name is never given, use "A" for the first unnamed person, "B" for the second, and so on, always the same for the same person. Use "" for narration, and for every sentence of a text written by one person, such as an essay or a diary.`
+
 const string = (description?: string) => ({ type: 'string', ...(description ? { description } : {}) })
 const strings = { type: 'array', items: { type: 'string' } }
 const objects = (properties: Record<string, unknown>) => ({
@@ -51,10 +57,14 @@ const objects = (properties: Record<string, unknown>) => ({
   items: { type: 'object', properties, required: Object.keys(properties) },
 })
 
-const SCHEMA = {
+const schema = (askSpeakers: boolean) => ({
   type: 'object',
   properties: {
-    translations: objects({ id: { type: 'integer' }, ko: string('Korean translation') }),
+    translations: objects({
+      id: { type: 'integer' },
+      ko: string('Korean translation'),
+      ...(askSpeakers ? { speaker: string('Name, or A, B, C, or empty for narration') } : {}),
+    }),
     expressions: objects({
       sentence: { type: 'integer', description: 'Sentence id' },
       text: string('Dictionary form in English'),
@@ -68,9 +78,9 @@ const SCHEMA = {
     }),
   },
   required: ['translations', 'expressions'],
-}
+})
 
-export function extractRequest({ model, level, sentences, known }: ExtractInput) {
+export function extractRequest({ model, level, sentences, known, askSpeakers = false }: ExtractInput) {
   const material = {
     targetLevel: TARGET[level],
     notebook: known.map(({ wordId, text, meaning, status }) => ({ id: wordId, text, meaning, status })),
@@ -79,10 +89,10 @@ export function extractRequest({ model, level, sentences, known }: ExtractInput)
   return {
     model,
     input: [
-      { type: 'text', text: RULES },
+      { type: 'text', text: askSpeakers ? RULES + SPEAKER_RULES : RULES },
       { type: 'text', text: JSON.stringify(material) },
     ],
-    response_format: { type: 'text', mime_type: 'application/json', schema: SCHEMA },
+    response_format: { type: 'text', mime_type: 'application/json', schema: schema(askSpeakers) },
     generation_config: { max_output_tokens: 65_536 },
   }
 }
@@ -106,8 +116,11 @@ export function parseExtraction(json: string, { sentences, known }: Pick<Extract
 
   const ids = new Set(sentences.map(({ id }) => id))
   const translations = new Map<number, string>()
-  for (const { id, ko } of rows) {
-    if (typeof id === 'number' && ids.has(id) && asText(ko)) translations.set(id, asText(ko))
+  const speakers = new Map<number, string>()
+  for (const { id, ko, speaker } of rows) {
+    if (typeof id !== 'number' || !ids.has(id) || !asText(ko)) continue
+    translations.set(id, asText(ko))
+    if (asText(speaker)) speakers.set(id, asText(speaker))
   }
   const missing = ids.size - translations.size
   if (missing > 0) throw new AiError('format', `해석이 ${missing}문장 빠졌어요.`)
@@ -154,7 +167,7 @@ export function parseExtraction(json: string, { sentences, known }: Pick<Extract
     })
   }
   // 이야기 순서대로 보여준다.
-  return { translations, expressions: expressions.sort((a, b) => a.sentence - b.sentence) }
+  return { translations, speakers, expressions: expressions.sort((a, b) => a.sentence - b.sentence) }
 }
 
 export async function extractExpressions(input: ExtractInput, options: GeminiOptions): Promise<Extraction> {

@@ -4,6 +4,8 @@ export interface TranscriptSentence {
   time: number
   text: string
   clear: boolean
+  /** AI가 답한 그대로의 화자 */
+  speaker?: string
 }
 
 export interface TranscriptDialogue {
@@ -70,7 +72,8 @@ export function parseTranscript(text: string): ParsedTranscript {
         sentences = []
       }
       id += 1
-      sentences.push({ id, time, text: sentence.text.trim(), clear: sentence.clear })
+      const speaker = typeof sentence.speaker === 'string' ? sentence.speaker.trim() : ''
+      sentences.push({ id, time, text: sentence.text.trim(), clear: sentence.clear, ...(speaker ? { speaker } : {}) })
     }
     dialogues.push({ topic, sentences })
   }

@@ -37,6 +37,7 @@ export interface MaterialSource {
 /** 앞 부분을 읽을 때 함께 받아쓴, 이 부분의 첫 문장들 (D25) */
 export interface CarriedSentence {
   text: string
+  speaker?: string
   time: TimeString
   clear: boolean
 }
@@ -69,6 +70,8 @@ export interface MaterialSentence {
   /** MaterialPart.no. 부분이 하나면 없다 (D25). */
   part?: string
   text: string
+  /** 말한 사람의 이름. 모르면 A, B, C이고, 지문이면 없다 (D32). */
+  speaker?: string
   /** 해석은 표현을 뽑을 때 생기므로 그전에는 없다 (I4, X1). */
   ko?: string
   /** 잘 들렸고 끊기지 않았는지. false면 표현을 뽑지 않는다 (X3). */

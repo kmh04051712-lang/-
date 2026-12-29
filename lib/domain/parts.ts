@@ -2,6 +2,7 @@ import { MARGIN, spokenEnd, splitAtEdges, type DialogueSentence } from '@/lib/do
 import { partSentences } from '@/lib/domain/picking'
 import type { ReadRange } from '@/lib/domain/transcript'
 import type { CarriedSentence, MaterialFile, MaterialPart, MaterialSentence } from '@/lib/domain/types'
+import { isNamed, labelSpeakers, speakersIn } from '@/lib/domain/speakers'
 import { batchPhase } from '@/lib/domain/story'
 import { formatTime, parseTime } from '@/lib/time'
 
@@ -108,6 +109,8 @@ export function joinCarried(carried: CarriedSentence[], heard: DialogueSentence[
     const { dialogue, topic } = heard[at]
     const missed = carried.slice(0, order).map((item) => ({
       id: 0, text: item.text, clear: item.clear, time: seconds(item.time), dialogue, topic,
+      // 이름을 모르는 화자의 A, B는 다시 읽으면 다른 사람일 수 있다.
+      ...(isNamed(item.speaker) ? { speaker: item.speaker } : {}),
     }))
     return [...missed, ...heard.slice(at)]
   }
@@ -217,10 +220,12 @@ export function addTranscript(material: MaterialFile, no: string, heard: Dialogu
           : from + MAX_PART_SECONDS
   const long = !last || index > 0
   const firstId = Math.max(0, ...material.sentences.map(({ id }) => id)) + 1
+  const speakers = labelSpeakers(here.map(({ speaker }) => speaker), speakersIn(material.sentences))
   const added: MaterialSentence[] = here.map(({ text, clear, time }, order) => ({
     id: firstId + order,
     ...(long ? { part: label.no } : {}),
     text,
+    ...(speakers[order] ? { speaker: speakers[order] } : {}),
     clear: clear && isWholeSentence(text),
     ...(skips[order] ? { skip: skips[order] } : {}),
     time: formatTime(time),
@@ -246,7 +251,9 @@ export function addTranscript(material: MaterialFile, no: string, heard: Dialogu
               ? {
                   carried: rest
                     .slice(0, CARRIED)
-                    .map(({ text, time, clear }) => ({ text, time: formatTime(time), clear })),
+                    .map(({ text, speaker, time, clear }) => ({
+                      text, time: formatTime(time), clear, ...(speaker ? { speaker } : {}),
+                    })),
                 }
               : {}),
           },

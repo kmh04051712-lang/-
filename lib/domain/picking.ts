@@ -1,5 +1,6 @@
 import { hasForm, wordKey } from '@/lib/domain/match'
 import { splitSentences } from '@/lib/domain/sentences'
+import { labelSpeakers } from '@/lib/domain/speakers'
 import { batchPhase, isUnfinished } from '@/lib/domain/story'
 import {
   FILE_VERSION,
@@ -24,6 +25,8 @@ export type ExtractedExpression = Omit<MaterialExpression, 'id' | 'part'>
 export interface Extraction {
   /** 문장 번호 → 해석 */
   translations: Map<number, string>
+  /** 문장 번호 → AI가 답한 화자. 붙여 넣은 글만 (D32) */
+  speakers?: Map<number, string>
   expressions: ExtractedExpression[]
 }
 
@@ -69,15 +72,21 @@ const withTranslations = (sentences: MaterialSentence[], translations: Map<numbe
     return ko === undefined ? sentence : { ...sentence, ko }
   })
 
+const withSpeakers = (sentences: MaterialSentence[], speakers: Map<number, string>) => {
+  const labels = labelSpeakers(sentences.map(({ id }) => speakers.get(id)))
+  return sentences.map((sentence, index) => (labels[index] ? { ...sentence, speaker: labels[index] } : sentence))
+}
+
 /** 뽑은 결과를 자료에 더하고 첫 10개를 꺼낸다. */
-export function addExtraction(material: MaterialFile, part: string, { translations, expressions }: Extraction) {
+export function addExtraction(material: MaterialFile, part: string, { translations, speakers, expressions }: Extraction) {
+  const translated = withTranslations(material.sentences, translations)
   const others = material.expressions.filter((item) => item.part !== part)
   const last = Math.max(0, ...others.map(({ id }) => Number(id.slice(1)) || 0))
   return addBatch(
     {
       ...material,
       parts: material.parts.map((item) => (item.no === part ? { ...item, status: 'done' as const } : item)),
-      sentences: withTranslations(material.sentences, translations),
+      sentences: material.source.kind === 'text' && speakers ? withSpeakers(translated, speakers) : translated,
       expressions: [...others, ...expressions.map((item, index) => ({ id: `x${last + index + 1}`, part, ...item }))],
       batches: material.batches.filter((batch) => batch.part !== part),
     },

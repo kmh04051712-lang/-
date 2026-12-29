@@ -56,6 +56,26 @@ describe('videoMaterial', () => {
   })
 })
 
+describe('화자 (D32)', () => {
+  const talk = (...said: [string, string][]): Transcript => ({
+    dialogues: [{ topic: '대화', sentences: said.map(([speaker, text], id) => ({ id, time: id * 5, text, clear: true, speaker })) }],
+  })
+
+  it('화자가 바뀌면 끝나지 않은 말도 잇지 않는다', () => {
+    const joined = joinFragments(talk(['A', 'So we were'], ['A', 'going home.'], ['A', 'And then'], ['B', 'Yeah.']))
+    expect(joined.map(({ speaker, text }) => `${speaker}: ${text}`)).toEqual(['A: So we were going home.', 'A: And then', 'B: Yeah.'])
+  })
+
+  it('이름은 그대로, 모르는 화자는 A부터 적어 저장한다', () => {
+    const material = videoMaterial(
+      { videoId: 'jNQXAC9IVRw', from: 0, to: 60 },
+      talk(['Host', 'Welcome back.'], ['Elon Musk', 'Thanks.'], ['Elon', 'It is good.']),
+      '2026-12-30',
+    )
+    expect(material?.sentences.map(({ speaker }) => speaker)).toEqual(['A', 'Elon Musk', 'Elon Musk'])
+  })
+})
+
 describe('joinFragments', () => {
   const join = (...dialogues: [string, boolean?][][]) =>
     joinFragments({
