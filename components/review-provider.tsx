@@ -1,7 +1,7 @@
 'use client'
 
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
-import { EMPTY_DRAFT, type StoryDraft } from '@/components/story-views'
+import { EMPTY_DRAFT, type StoryDraft } from '@/lib/domain/blanks'
 import type { AnswerResult } from '@/lib/domain/types'
 import { REVIEW_BATCH_SIZE, REVIEW_DUE_TOTAL } from '@/lib/mock-data'
 

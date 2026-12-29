@@ -1,11 +1,14 @@
 'use client'
 
 import type { ReactNode } from 'react'
+import { Button } from '@/components/ui/button'
+import { DiffAsk, UsageAsk } from '@/components/diff-ask'
 import { Fish, progressFish } from '@/components/fish'
 import { useStory } from '@/components/story-provider'
 import { BlanksView, GradeView, StoryResults } from '@/components/story-views'
-import { storiesOf, storyItems } from '@/lib/domain/story'
+import { solvedStory, storiesOf, storyItems } from '@/lib/domain/story'
 import type { AnswerResult, MaterialExpression, MaterialFile, PickBatch, Story } from '@/lib/domain/types'
+import type { ScreenProps } from '@/lib/screens'
 
 /** 한 묶음의 이야기에서 지금 보여줄 대목. 방금 채점한 것이 있으면 그것, 없으면 아직 풀지 않은 첫 대목이다. */
 export function useCurrentStory(material: MaterialFile | undefined, batch: PickBatch | undefined) {
@@ -24,13 +27,13 @@ const passage = (material: MaterialFile, story: Story) => ({
   sentences: material.sentences.filter(({ id }) => story.sentences.includes(id)),
 })
 
-interface StoryPlayProps {
+interface StoryPlayProps extends Pick<ScreenProps, 'go' | 'openSettings'> {
   material: MaterialFile
   current: NonNullable<ReturnType<typeof useCurrentStory>>
 }
 
 /** 이야기 빈칸과 채점 (2-2, 2-3) */
-export function StoryPlay({ material, current: { story, first, stories, graded } }: StoryPlayProps) {
+export function StoryPlay({ material, current: { story, first, stories, graded }, go, openSettings }: StoryPlayProps) {
   const { draftOf, setDraft, check, next, saving, error } = useStory()
   const pieces = passage(material, story)
   const view = {
@@ -47,6 +50,8 @@ export function StoryPlay({ material, current: { story, first, stories, graded }
       <GradeView
         {...view}
         isMet={pieces.isMet}
+        diffFor={(item) => <DiffAsk id={item.id} go={go} openSettings={openSettings} />}
+        usageFor={(item) => <UsageAsk id={item.id} go={go} openSettings={openSettings} />}
         answerOf={({ wordId }) => story.answers[wordId ?? '']}
         nextLabel={last ? '이야기 끝내기' : '다음 대목'}
         onNext={next}
@@ -66,8 +71,66 @@ export function StoryPlay({ material, current: { story, first, stories, graded }
   )
 }
 
+interface SolvedProps extends Pick<ScreenProps, 'go' | 'openSettings'> {
+  material: MaterialFile
+  story: Story
+}
+
+function SolvedStory({ material, story, go, openSettings }: SolvedProps) {
+  return (
+    <StoryResults
+      {...passage(material, story)}
+      answerOf={({ wordId }) => story.answers[wordId ?? '']}
+      diffFor={(item) => <DiffAsk id={item.id} go={go} openSettings={openSettings} />}
+      usageFor={(item) => <UsageAsk id={item.id} go={go} openSettings={openSettings} />}
+    />
+  )
+}
+
+interface StoryViewProps extends Pick<ScreenProps, 'go' | 'openSettings'> {
+  material: MaterialFile
+  /** MaterialExpression.id */
+  id: string
+  onClose: () => void
+}
+
+/** 단어장의 "이야기 열기"로 연, 이미 푼 대목 (F4) */
+export function StoryView({ material, id, onClose, go, openSettings }: StoryViewProps) {
+  const story = solvedStory(material, id)?.story
+  if (!story) return null
+  return (
+    <>
+      <h2 className="text-xl font-bold">푼 대목 다시 보기</h2>
+      <SolvedStory material={material} story={story} go={go} openSettings={openSettings} />
+      <div className="flex flex-wrap gap-3">
+        <Button type="button" onClick={() => go('3-2')}>
+          단어장으로 돌아가기
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => {
+            onClose()
+            window.scrollTo({ top: 0 })
+          }}
+        >
+          이 자료 이어 보기
+        </Button>
+      </div>
+    </>
+  )
+}
+
 /** 이야기 끝 (2-5). 푼 대목은 접어 두고 다시 볼 수 있다. */
-export function StoryEnd({ material, batch, actions }: { material: MaterialFile; batch: PickBatch; actions: ReactNode }) {
+interface StoryEndProps extends Pick<ScreenProps, 'go' | 'openSettings'> {
+  material: MaterialFile
+  batch: PickBatch
+  actions: ReactNode
+  /** 다시 만난 표현 */
+  children?: ReactNode
+}
+
+export function StoryEnd({ material, batch, actions, children, go, openSettings }: StoryEndProps) {
   const stories = storiesOf(material, batch)
   const results = stories.flatMap(({ answers }) => Object.values(answers).map(({ result }) => result))
   const count = (wanted: AnswerResult) => results.filter((result) => result === wanted).length
@@ -92,20 +155,17 @@ export function StoryEnd({ material, batch, actions }: { material: MaterialFile;
         <div className="flex flex-wrap items-center gap-3">{actions}</div>
       </section>
 
+      {children}
+
       {solved.map((story) => {
-        const { items, sentences, isMet } = passage(material, story)
+        const { items } = passage(material, story)
         return (
           <details key={items[0].id} className="rounded-xl border bg-card px-6 py-4">
             <summary className="cursor-pointer">
               푼 대목 다시 보기: <span lang="en">{items.map(({ text }) => text).join(', ')}</span>
             </summary>
             <div className="mt-4 flex flex-col gap-4">
-              <StoryResults
-                items={items}
-                sentences={sentences}
-                isMet={isMet}
-                answerOf={({ wordId }) => story.answers[wordId ?? '']}
-              />
+              <SolvedStory material={material} story={story} go={go} openSettings={openSettings} />
             </div>
           </details>
         )

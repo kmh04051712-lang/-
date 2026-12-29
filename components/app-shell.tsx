@@ -66,7 +66,7 @@ export function AppShell() {
     <div className="min-h-screen bg-background">
       <TopBar screen={screen ?? '0-2'} go={go} openSettings={openSettings} />
       {Screen ? <Screen go={go} openSettings={openSettings} /> : null}
-      <SettingsSheet key={opened?.folder.name} open={settingsOpen} onOpenChange={setSettingsOpen} />
+      <SettingsSheet key={opened?.folder.name} open={settingsOpen} onOpenChange={setSettingsOpen} onFolder={() => go('1-1')} />
     </div>
   )
 }

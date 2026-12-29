@@ -7,9 +7,15 @@ import { ScreenFrame } from '@/components/screen-frame'
 import { FolderProblem, useFreshNotebook } from '@/components/screens/files-list'
 import { Segmented } from '@/components/segmented'
 import { TimeLink } from '@/components/time-link'
+import { useMaterial } from '@/components/material-provider'
+import { folderErrorText, useNotebook } from '@/components/notebook-provider'
+import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import type { WordStatus } from '@/lib/domain/types'
+import { today } from '@/lib/domain/dates'
 import { sceneUrl } from '@/lib/domain/video'
+import { expressionOf } from '@/lib/domain/words'
+import { saveStatus } from '@/lib/files/intake'
 import type { ScreenProps } from '@/lib/screens'
 
 type Filter = 'all' | WordStatus
@@ -20,7 +26,12 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: 'known', label: '이미 앎' },
 ]
 
+const STATUSES = FILTERS.filter((option): option is { value: WordStatus; label: string } => option.value !== 'all')
+
 export function VocabList({ go }: ScreenProps) {
+  const { store } = useNotebook()
+  const { select } = useMaterial()
+  const [error, setError] = useState<string | null>(null)
   const { notebook, problem, close } = useFreshNotebook()
   const [filter, setFilter] = useState<Filter>('all')
   const [open, setOpen] = useState<string[]>([])
@@ -29,6 +40,16 @@ export function VocabList({ go }: ScreenProps) {
   const visible = words.filter((word) => filter === 'all' || word.status === filter)
   const materials = new Map(notebook?.materials.map(({ fileName, material }) => [fileName, material]))
 
+  const change = async (wordId: string, status: WordStatus) => {
+    if (!store) return
+    setError(null)
+    try {
+      await saveStatus(store, wordId, status, today())
+    } catch (reason) {
+      setError(folderErrorText(reason))
+    }
+  }
+
   const toggle = (id: string) =>
     setOpen((current) => (current.includes(id) ? current.filter((value) => value !== id) : [...current, id]))
 
@@ -36,6 +57,7 @@ export function VocabList({ go }: ScreenProps) {
     <ScreenFrame srTitle="내 파일: 단어장">
       <FilesHeader active="vocab" go={go} />
       {problem ? <FolderProblem problem={problem} onClose={close} /> : null}
+      {error ? <p role="alert">{error}</p> : null}
       <Segmented label="단어 거르기" value={filter} options={FILTERS} onChange={setFilter} className="self-start" />
 
       {visible.length === 0 ? (
@@ -73,8 +95,15 @@ export function VocabList({ go }: ScreenProps) {
                         </button>
                       </TableCell>
                       <TableCell>{word.meaning}</TableCell>
-                      {/* 상태 바꾸기는 스프린트 8에서 붙인다 (F2). */}
-                      <TableCell>{word.status === 'learning' ? '배우는 중' : '이미 앎'}</TableCell>
+                      <TableCell onClick={(event) => event.stopPropagation()} className="cursor-default">
+                        <Segmented
+                          label={`${word.text} 상태`}
+                          value={word.status}
+                          options={STATUSES}
+                          size="sm"
+                          onChange={(status) => void change(word.wordId, status)}
+                        />
+                      </TableCell>
                       <TableCell className="whitespace-nowrap">{word.learnedAt ?? '-'}</TableCell>
                     </TableRow>
                     {expanded ? (
@@ -88,7 +117,7 @@ export function VocabList({ go }: ScreenProps) {
                                   <Highlighted sentence={sentence.text} highlights={sentence.parts} />
                                 </p>
                                 <p className="text-base text-muted-foreground">{sentence.ko}</p>
-                                <p className="flex flex-wrap gap-x-3 text-base">
+                                <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-base">
                                   {material ? material.source.title : '원래 자료를 찾을 수 없어요. 문장과 해석은 여기 남아 있어요.'}
                                   {material && sentence.source?.time ? (
                                     <TimeLink
@@ -96,7 +125,20 @@ export function VocabList({ go }: ScreenProps) {
                                       href={sceneUrl(material.source.url, sentence.source.time)}
                                     />
                                   ) : null}
-                                </p>
+                                  {material && sentence.source ? (
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="sm"
+                                      onClick={() => {
+                                        select(sentence.source!.file, expressionOf(material, word.wordId, sentence.source))
+                                        go('2-1')
+                                      }}
+                                    >
+                                      이야기 열기
+                                    </Button>
+                                  ) : null}
+                                </div>
                               </div>
                             )
                           })}

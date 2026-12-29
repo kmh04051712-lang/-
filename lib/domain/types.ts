@@ -79,6 +79,19 @@ export interface MaterialSentence {
   time?: TimeString
 }
 
+/** "왜 이 표현?"의 자세한 설명 (D30) */
+export interface UsageNote {
+  /** 사전에 없는 느낌 */
+  feeling: string
+  /** 자주 쓰는 상황과 그 예문 */
+  when: string
+  example: string
+  /** 어색한 예문, 그 이유, 자연스러운 문장. 따로 다시 확인해 확실한 것만 있다. */
+  awkward?: { text: string; note: string; better: string }
+  /** 이 문장에서 쓰인 이유 */
+  here: string
+}
+
 export interface MaterialExpression {
   /** 표현 번호가 붙기 전에 후보를 가리키는 임시 번호. "x12" */
   id: string
@@ -97,6 +110,8 @@ export interface MaterialExpression {
   /** "형태만 확인"에 보여줄 한 줄 (D18) */
   formNote: string
   reason: string
+  /** 이야기를 풀기 시작할 때 만든다. 아직 없으면 reason을 보여준다 (D30). */
+  usage?: UsageNote
 }
 
 export interface PickBatch {
@@ -158,6 +173,8 @@ export interface WordSentence {
   parts: string[]
   reason: string
   formNote: string
+  /** 자료와 같은 설명. 복습할 때 AI를 부르지 않는다 (D30). */
+  usage?: UsageNote
   /** 복습에서 본 "차이 보기" (D14) */
   diffs?: { input: string; note: string }[]
 }
@@ -210,6 +227,10 @@ export interface SettingsFile {
   model: string
   /** 맹물, 순한맛, 매운맛 */
   memeLevel: MemeLevel
+  /** 단어마다 빈칸을 둘지. 없으면 켜진 것이다 (D29). */
+  wordBlanks?: boolean
+  /** 푸는 동안 문장 밑에 해석을 보일지. 없으면 켜진 것이다 (D31). */
+  showKo?: boolean
 }
 
 // 복습.json (D16)

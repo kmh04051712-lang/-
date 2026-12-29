@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect, type ReactNode } from 'react'
 import { Fish, progressFish } from '@/components/fish'
 import { Highlighted } from '@/components/highlighted'
 import { HalfDone, JobFailed, JobRunning } from '@/components/job-notice'
@@ -9,18 +10,21 @@ import { Notice } from '@/components/notice'
 import { CutList } from '@/components/cut-list'
 import { sentenceCounts } from '@/components/part-card'
 import { PartTabs } from '@/components/part-tabs'
+import { useNotebook } from '@/components/notebook-provider'
+import { ReturnedWords } from '@/components/returned-words'
 import { ResumeNotice } from '@/components/resume-notice'
 import { ScreenFrame } from '@/components/screen-frame'
 import { Segmented } from '@/components/segmented'
 import { TimeLink } from '@/components/time-link'
-import { StoryEnd, StoryPlay, useCurrentStory } from '@/components/screens/story-play'
+import { StoryEnd, StoryPlay, StoryView, useCurrentStory } from '@/components/screens/story-play'
 import { useStory } from '@/components/story-provider'
 import { Button } from '@/components/ui/button'
 import { analyzedMinutes, hasUnfinished, MAX_COPYRIGHT_BLOCKS } from '@/lib/domain/parts'
-import { currentBatch, metExpressions, partSentences, remainingItems } from '@/lib/domain/picking'
+import { currentBatch, partSentences, remainingItems } from '@/lib/domain/picking'
 import type { ExpressionKind, MaterialExpression, MaterialFile, MaterialSentence, PickChoice } from '@/lib/domain/types'
-import { batchPhase, isUnfinished, metOf, pendingMet } from '@/lib/domain/story'
+import { batchPhase, isUnfinished, metOf, pendingMet, solvedStory } from '@/lib/domain/story'
 import { sceneUrl } from '@/lib/domain/video'
+import { returnedWords } from '@/lib/domain/words'
 import type { ScreenProps } from '@/lib/screens'
 
 const CHOICES: { value: PickChoice; label: string }[] = [
@@ -45,7 +49,13 @@ function FooterLine({ text }: { text: string }) {
 }
 
 /** 고를 것이 없을 때의 안내. 다음에 누를 것이 늘 있다. */
-function NothingToPick({ material, go, openSettings }: ScreenProps & { material: MaterialFile | undefined }) {
+interface NothingToPickProps extends ScreenProps {
+  material: MaterialFile | undefined
+  /** 이 부분에 표현이 없을 때 이어서 할 일 (W9) */
+  nextStep: ReactNode
+}
+
+function NothingToPick({ material, nextStep, go, openSettings }: NothingToPickProps) {
   const { meme } = useMeme()
   const { fileName, part, job, running, extractAgain, retryPart, failureOf, setVideo, dismiss } = useMaterial()
   const newMaterial = (
@@ -110,8 +120,8 @@ function NothingToPick({ material, go, openSettings }: ScreenProps & { material:
     )
   }
   return (
-    <Notice fish={<Fish text="><(o>" />} meme={meme('starving')} actions={newMaterial}>
-      이 {long ? '부분' : '자료'}에서는 {metExpressions(material).some((item) => item.part === part.no) ? '새로 ' : ''}배울 만한 표현을 찾지 못했어요. 더 긴 글이나 다른
+    <Notice fish={<Fish text="><(o>" />} meme={meme('starving')} actions={nextStep ?? newMaterial}>
+      이 {long ? '부분' : '자료'}에서는 배울 만한 표현을 찾지 못했어요. 더 긴 글이나 다른
       자료를 넣어 보세요.
     </Notice>
   )
@@ -128,7 +138,7 @@ interface ExpressionCardProps {
 
 function ExpressionCard({ item, sentence, url, choice, onChoose }: ExpressionCardProps) {
   return (
-    <li className="flex flex-col gap-3 rounded-xl border bg-card p-6">
+    <li id={`pick-${item.id}`} className="flex flex-col gap-3 rounded-xl border bg-card p-6">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h3 lang="en" className="text-xl font-bold">
           {item.text}
@@ -153,7 +163,8 @@ function ExpressionCard({ item, sentence, url, choice, onChoose }: ExpressionCar
 }
 
 export function StoryPick({ go, openSettings }: ScreenProps) {
-  const { material, fileName, part, selectPart, job, running, pickError, pick, more } = useMaterial()
+  const { material, fileName, part, selectPart, job, running, pickError, pick, more, viewing, closeView } = useMaterial()
+  const { opened } = useNotebook()
   const { meme } = useMeme()
 
   const long = (material?.parts.length ?? 0) > 1
@@ -172,7 +183,10 @@ export function StoryPick({ go, openSettings }: ScreenProps) {
   const items = (batch?.items ?? [])
     .map((id) => material?.expressions.find((item) => item.id === id))
     .filter((item) => item !== undefined)
-  const met = material ? metExpressions(material).filter((item) => item.part === part?.no) : []
+  const returned =
+    material && fileName && part && opened
+      ? returnedWords(material, fileName, part.no, opened.notebook.vocab, opened.notebook.studyLog)
+      : []
   const sentences = material && part ? partSentences(material, part.no) : []
   const range = long ? part : material?.range
   // 긴 영상은 시작이 끊긴 것은 첫 부분에, 끝이 끊긴 것은 마지막 부분에 알린다 (D6).
@@ -180,10 +194,14 @@ export function StoryPick({ go, openSettings }: ScreenProps) {
     ({ side }) => !long || part === (side === 'start' ? material?.parts[0] : material?.parts.at(-1)),
   )
   const mine = job?.fileName === fileName && job?.request?.kind !== 'include' ? job : null
-  const nextPart = material?.parts.find(({ no }) => {
-    const other = no === part?.no ? undefined : currentBatch(material, no)
+  // 뒤의 부분부터 찾고, 없으면 건너뛴 앞 부분을 권한다.
+  const parts = material?.parts ?? []
+  const here = parts.findIndex(({ no }) => no === part?.no)
+  const nextPart = [...parts.slice(here + 1), ...parts.slice(0, Math.max(0, here))].find(({ no }) => {
+    const other = material && currentBatch(material, no)
     return other && isUnfinished(batchPhase(material, other))
   })
+  const waiting = Boolean(material && hasUnfinished(material) && mine && running)
   const choices = batch?.choices ?? {}
   const learnCount = items.filter(({ id }) => choices[id] === 'learn').length
   const knownCount = items.filter(({ id }) => choices[id] === 'known').length
@@ -191,6 +209,23 @@ export function StoryPick({ go, openSettings }: ScreenProps) {
   const done = learnCount + knownCount
   const left = material && batch ? remainingItems(material, batch.part).length : 0
   const footer = meme('pickFooter')
+
+  // 고르다 멈춘 자료를 열면 아직 고르지 않은 첫 표현으로 간다 (W10).
+  const firstLeft = done > 0 && picking ? items.find(({ id }) => !(id in choices))?.id : undefined
+  useEffect(() => {
+    if (firstLeft) document.getElementById(`pick-${firstLeft}`)?.scrollIntoView({ block: 'center' })
+    // 고를 때마다 움직이지 않게, 자료나 부분을 열 때만 한다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fileName, part?.no])
+
+  if (material && viewing && solvedStory(material, viewing)) {
+    return (
+      <ScreenFrame srTitle="단어와 이야기: 푼 대목 다시 보기">
+        <h2 className="text-[28px] leading-tight font-bold">{material.source.title}</h2>
+        <StoryView material={material} id={viewing} onClose={closeView} go={go} openSettings={openSettings} />
+      </ScreenFrame>
+    )
+  }
   // 남은 표현, 다음 부분, 새 자료 순서로 권한다 (W7).
   const nextStep = batch ? (
     <>
@@ -224,6 +259,8 @@ export function StoryPick({ go, openSettings }: ScreenProps) {
         >
           다음 부분 {nextPart.no}
         </Button>
+      ) : waiting ? (
+        <p role="status">다음 부분을 기다리는 중이에요. 다 되면 여기에 버튼이 나와요.</p>
       ) : (
         <Button type="button" onClick={() => go('1-1')}>
           새 자료 넣기
@@ -265,21 +302,18 @@ export function StoryPick({ go, openSettings }: ScreenProps) {
           </details>
         ) : null}
 
-        {picking && met.length > 0 ? (
-          <p className="rounded-xl border bg-card px-6 py-4">
-            배우는 중인 표현을 다시 만났어요: <strong lang="en">{met.map(({ text }) => text).join(', ')}</strong>. 새 문장을
-            단어장에 더했고, 고르지 않아도 이야기에서 함께 풀어요.
-          </p>
-        ) : null}
-
         {material && batch && current ? (
-          <StoryPlay material={material} current={current} />
+          <StoryPlay material={material} current={current} go={go} openSettings={openSettings} />
         ) : material && batch && phase === 'done' ? (
-          <StoryEnd material={material} batch={batch} actions={nextStep} />
+          <StoryEnd material={material} batch={batch} actions={nextStep} go={go} openSettings={openSettings}>
+            <ReturnedWords words={returned} material={material}>
+              새 문장을 단어장에 더했어요.
+            </ReturnedWords>
+          </StoryEnd>
         ) : total === 0 && phase === 'ready' ? (
           <p>새로 고를 표현은 없어요. 다시 만난 표현을 새 이야기에서 풀어 보세요.</p>
         ) : total === 0 ? (
-          <NothingToPick material={material} go={go} openSettings={openSettings} />
+          <NothingToPick material={material} nextStep={nextStep} go={go} openSettings={openSettings} />
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border bg-card px-6 py-4">
@@ -305,6 +339,12 @@ export function StoryPick({ go, openSettings }: ScreenProps) {
             </ul>
           </>
         )}
+
+        {picking && material ? (
+          <ReturnedWords words={returned} material={material}>
+            새 문장을 단어장에 더했고, 고르지 않아도 이야기에서 함께 풀어요.
+          </ReturnedWords>
+        ) : null}
       </ScreenFrame>
 
       {batch && picking && (total > 0 || phase === 'ready') ? (
@@ -323,7 +363,7 @@ export function StoryPick({ go, openSettings }: ScreenProps) {
                     {[learnCount > 0 ? `배우기 ${learnCount}개` : '', metCount > 0 ? `다시 만난 표현 ${metCount}개` : '']
                       .filter(Boolean)
                       .join(', ')}
-                    를 이야기에서 풀어요. 시작하면 고른 것을 바꿀 수 없어요.
+                    를 이야기에서 풀어요. 시작하면 고른 것을 바꿀 수 없어요. 푸는 동안 설명을 만들어요 (AI 요청 2번).
                   </p>
                   <Button
                     type="button"

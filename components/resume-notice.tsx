@@ -1,12 +1,14 @@
 'use client'
 
-import { Fish } from '@/components/fish'
+import { Fish, staticFish } from '@/components/fish'
 import { JobFailed } from '@/components/job-notice'
 import { useMaterial } from '@/components/material-provider'
 import { useNotebook } from '@/components/notebook-provider'
 import { Notice } from '@/components/notice'
 import { Button } from '@/components/ui/button'
+import { useMeme } from '@/components/meme-provider'
 import { hasUnfinished } from '@/lib/domain/parts'
+import { stopPoint } from '@/lib/domain/progress'
 import type { MaterialFile } from '@/lib/domain/types'
 import type { ScreenProps } from '@/lib/screens'
 
@@ -64,5 +66,45 @@ export function ResumeLatest({ go }: Pick<ScreenProps, 'go'>) {
         go('2-1')
       }}
     />
+  )
+}
+
+/** 넣기 화면에서, 고르거나 풀다 멈춘 가장 최근 자료를 알린다 (W10, 2-6). */
+export function ResumeStudy({ go }: Pick<ScreenProps, 'go'>) {
+  const { meme } = useMeme()
+  const { opened } = useNotebook()
+  const { job, select } = useMaterial()
+  const found = opened?.notebook.materials
+    .map((item) => ({ ...item, stop: stopPoint(item.material) }))
+    .find(({ stop }) => stop !== null)
+  if (!found?.stop || job) return null
+  const { stop } = found
+  const [text, label] =
+    stop.kind === 'pick'
+      ? [`${stop.done}개까지 골랐어요`, `${stop.next}번째부터 이어 하기`]
+      : stop.kind === 'story'
+        ? [`이야기를 대목 ${stop.at - 1}까지 풀었어요`, `대목 ${stop.at}부터 이어 하기`]
+        : ['표현을 다 골랐어요', '이야기 이어 하기']
+  return (
+    <Notice
+      fish={<Fish text={staticFish('O')} />}
+      meme={meme('resumed')}
+      actions={
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => {
+            select(found.fileName)
+            go('2-1')
+          }}
+        >
+          {label}
+        </Button>
+      }
+    >
+      {stop.kind === 'story' && stop.at === 1
+        ? `"${found.material.source.title}"의 이야기를 풀 차례예요. 이어서 할까요?`
+        : `지난번에 "${found.material.source.title}"에서 ${text}. 이어서 할까요?`}
+    </Notice>
   )
 }

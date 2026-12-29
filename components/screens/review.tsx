@@ -8,6 +8,7 @@ import { useReview, type ReviewSummary } from '@/components/review-provider'
 import { ScreenFrame } from '@/components/screen-frame'
 import { BlanksView, GradeView } from '@/components/story-views'
 import { Button } from '@/components/ui/button'
+import { draftInputs } from '@/lib/domain/blanks'
 import { gradeAnswer, joinInputs } from '@/lib/domain/grade'
 import { NEXT_REVIEW, REVIEW_BATCH_SIZE, REVIEW_DUE_TOTAL, REVIEW_ITEMS, REVIEW_SENTENCES } from '@/lib/mock-data'
 import type { ScreenProps } from '@/lib/screens'
@@ -90,8 +91,8 @@ export function ReviewStory({ go }: ScreenProps) {
   }
 
   const answers = REVIEW_ITEMS.map((item) => ({
-    input: joinInputs(draft.inputs[item.id] ?? []),
-    result: gradeAnswer(draft.inputs[item.id] ?? [], item),
+    input: joinInputs(draftInputs(draft, item, false)),
+    result: gradeAnswer(draftInputs(draft, item, false), item),
   }))
 
   return (

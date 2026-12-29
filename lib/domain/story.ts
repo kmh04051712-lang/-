@@ -25,6 +25,25 @@ export function storyItems({ expressions }: MaterialFile, { items, blanks, sente
   return found.filter((item) => item !== undefined)
 }
 
+/** "차이 보기"로 물을 수 있는지. 비운 칸은 견줄 답이 없다 (W5, D28). */
+export const canCompare = ({ result, input }: StoryAnswer): boolean => result === 'different' && input.trim() !== ''
+
+/** 이 표현을 푼 대목과 내 답. 아직 풀지 않았으면 없다. */
+export function solvedStory(material: MaterialFile, id: string): { story: Story; answer: StoryAnswer } | undefined {
+  const story = material.stories.find((item) => item.done && storyItems(material, item).some((other) => other.id === id))
+  const answer = story?.answers[material.expressions.find((item) => item.id === id)?.wordId ?? '']
+  return story && answer ? { story, answer } : undefined
+}
+
+/** "차이 보기" 설명을 넣는다 (D5). */
+export function withDiffNote(material: MaterialFile, id: string, note: string): MaterialFile {
+  const found = solvedStory(material, id)
+  const wordId = material.expressions.find((item) => item.id === id)?.wordId
+  if (!found || !wordId) return material
+  const answers = { ...found.story.answers, [wordId]: { ...found.answer, diffNote: note } }
+  return { ...material, stories: material.stories.map((item) => (item === found.story ? { ...item, answers } : item)) }
+}
+
 /** 한 묶음에서 만든 대목 */
 export const storiesOf = (material: MaterialFile, batch: PickBatch): Story[] =>
   material.stories.filter((story) => {

@@ -2,7 +2,8 @@
 
 import { useId, useState } from 'react'
 import { useMeme } from '@/components/meme-provider'
-import { folderErrorText, useNotebook } from '@/components/notebook-provider'
+import { useMaterial } from '@/components/material-provider'
+import { brokenSettings, folderErrorText, useNotebook, type ChosenFolder } from '@/components/notebook-provider'
 import { RadioOption } from '@/components/radio-option'
 import { keyErrorText } from '@/components/screens/start-first'
 import { Segmented } from '@/components/segmented'
@@ -20,6 +21,8 @@ const LEVEL_OPTIONS = LEVELS.map((value) => ({ value, label: value }))
 interface SettingsSheetProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** 다른 폴더를 연 뒤 */
+  onFolder: () => void
 }
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
@@ -33,12 +36,13 @@ function Section({ id, title, children }: { id: string; title: string; children:
   )
 }
 
-export function SettingsSheet({ open, onOpenChange }: SettingsSheetProps) {
+export function SettingsSheet({ open, onOpenChange, onFolder }: SettingsSheetProps) {
   const uid = useId()
   const { level: memeLevel, setLevel: setMemeLevel } = useMeme()
-  const { opened, store, changeKey } = useNotebook()
+  const { opened, store, apiKey, changeKey, choose, open: openFolder } = useNotebook()
+  const { running } = useMaterial()
   const settings = opened?.notebook.settings
-  // 폴더 바꾸기와 밈 농도의 저장은 뒤 스프린트에서 붙인다 (S5, S6).
+  // 밈 농도의 저장은 스프린트 10에서 붙인다 (S6).
   const [saveError, setSaveError] = useState<string | null>(null)
   const [editingKey, setEditingKey] = useState(false)
   const [keyText, setKeyText] = useState('')
@@ -53,6 +57,33 @@ export function SettingsSheet({ open, onOpenChange }: SettingsSheetProps) {
       setSaveError(folderErrorText(error))
     }
   }
+
+  const [folderError, setFolderError] = useState<string | null>(null)
+  /** 표현노트의 설정이 없는 폴더. 새로 시작할지 묻는다 (S3). */
+  const [fresh, setFresh] = useState<ChosenFolder | null>(null)
+
+  const enter = async (chosen: ChosenFolder, next: SettingsFile) => {
+    await openFolder(chosen, apiKey, next)
+    onFolder()
+  }
+  const changeFolder = async (work: () => Promise<void>) => {
+    setFolderError(null)
+    setFresh(null)
+    try {
+      await work()
+    } catch (error) {
+      setFolderError(folderErrorText(error))
+    }
+  }
+  const pickAnother = () =>
+    changeFolder(async () => {
+      const chosen = await choose()
+      if (!chosen) return
+      const broken = brokenSettings(chosen)
+      if (broken) setFolderError(broken)
+      else if (chosen.notebook.settings) await enter(chosen, chosen.notebook.settings)
+      else setFresh(chosen)
+    })
 
   const stopEditingKey = () => {
     setEditingKey(false)
@@ -146,10 +177,28 @@ export function SettingsSheet({ open, onOpenChange }: SettingsSheetProps) {
           <Section id={`${uid}-folder`} title="폴더">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
               <span className="text-base">{opened?.folder.name}</span>
-              <Button type="button" variant="outline">
+              <Button type="button" variant="outline" onClick={() => void pickAnother()}>
                 바꾸기
               </Button>
             </div>
+            {running ? <p>지금 하는 분석은 폴더를 바꾸면 멈춰요. 저장된 문장은 그 폴더에 남아요.</p> : null}
+            {fresh && settings ? (
+              <div className="flex flex-col gap-3 rounded-lg border p-4">
+                <p>
+                  {fresh.folder.name} 폴더에는 표현노트의 {fresh.notebook.exists ? '설정이' : '파일이'} 없어요. 지금 수준과
+                  모델로 여기서 시작할까요?
+                </p>
+                <div className="flex flex-wrap gap-3">
+                  <Button type="button" onClick={() => void changeFolder(() => enter(fresh, settings))}>
+                    여기서 시작하기
+                  </Button>
+                  <Button type="button" variant="ghost" onClick={() => setFresh(null)}>
+                    취소
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+            {folderError ? <p role="alert">{folderError}</p> : null}
           </Section>
 
           <Section id={`${uid}-meme`} title="밈 농도">

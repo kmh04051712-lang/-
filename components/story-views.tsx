@@ -7,20 +7,11 @@ import { useMeme } from '@/components/meme-provider'
 import { Notice, type NoticeTone } from '@/components/notice'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { toSegments } from '@/lib/domain/story'
+import { useStory } from '@/components/story-provider'
+import { draftInputs, wordsOf, type StoryDraft } from '@/lib/domain/blanks'
+import { canCompare, toSegments, type Segment } from '@/lib/domain/story'
 import type { AnswerResult, MaterialExpression, MaterialSentence, StoryAnswer } from '@/lib/domain/types'
 import type { MemeKey } from '@/lib/meme-copy'
-
-/** 채점하기 전의 답. 표현은 MaterialExpression.id로 가리킨다. */
-export interface StoryDraft {
-  inputs: Record<string, string[]>
-  /** 한국어 뜻을 연 표현. 힌트를 쓴 것으로 남는다 (W4). */
-  meaning: string[]
-  /** 첫 글자를 연 표현 */
-  letter: string[]
-}
-
-export const EMPTY_DRAFT: StoryDraft = { inputs: {}, meaning: [], letter: [] }
 
 interface PassageProps {
   sentences: MaterialSentence[]
@@ -57,6 +48,40 @@ interface BlanksViewProps extends PassageProps, HeadingProps {
   error?: string | null
 }
 
+/** 빈칸을 단어마다 나눈다. part는 그 표현의 몇 번째 단어인지가 된다. */
+function splitWords(segments: Segment[]): Segment[] {
+  return segments.flatMap((segment): Segment[] => {
+    if (typeof segment === 'string') return [segment]
+    const before = segment.item.parts.slice(0, segment.part).flatMap(wordsOf).length
+    return wordsOf(segment.text).map((text, index) => ({ ...segment, part: before + index, text }))
+  })
+}
+
+interface SwitchProps {
+  label: string
+  hint?: string
+  checked: boolean
+  disabled: boolean
+  onChange: (on: boolean) => void
+}
+
+function Switch({ label, hint, checked, disabled, onChange }: SwitchProps) {
+  return (
+    <label className="flex min-h-11 cursor-pointer items-center gap-3 text-base">
+      <input
+        type="checkbox"
+        role="switch"
+        checked={checked}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.checked)}
+        className="size-5 accent-primary"
+      />
+      {label}
+      {hint ? <span className="text-muted-foreground">{hint}</span> : null}
+    </label>
+  )
+}
+
 const add = (list: string[], id: string) => (list.includes(id) ? list : [...list, id])
 
 /** 이야기 빈칸 (2-2). 푸는 동안에는 밈을 쓰지 않는다. */
@@ -75,57 +100,83 @@ export function BlanksView({
   const [focused, setFocused] = useState<string | null>(null)
   const passage = useRef<HTMLElement>(null)
   const checkButton = useRef<HTMLButtonElement>(null)
-  const rows = sentences.map((sentence) => ({ sentence, segments: toSegments(sentence, items) }))
+  const { wordBlanks, showKo, setOptions, saving } = useStory()
+  const rows = sentences.map((sentence) => {
+    const segments = toSegments(sentence, items)
+    return { sentence, segments: wordBlanks ? splitWords(segments) : segments }
+  })
   const order = rows.flatMap(({ segments }) => segments.filter((segment) => typeof segment !== 'string'))
   const current = items.find(({ id }) => id === focused) ?? order[0]?.item
   const numberOf = (id: string, part: number) => order.findIndex((blank) => blank.item.id === id && blank.part === part) + 1
 
   const write = (item: MaterialExpression, part: number, value: string) =>
-    setDraft((now) => ({
-      ...now,
-      inputs: {
-        ...now.inputs,
-        [item.id]: item.parts.map((_, index) => (index === part ? value : (now.inputs[item.id]?.[index] ?? ''))),
-      },
-    }))
-  /** Enter는 다음 칸으로, 마지막 칸이면 "답 확인"으로 옮긴다. 실수로 채점하지 않게 한다. */
+    setDraft((now) => {
+      const inputs = Object.fromEntries(items.map((other) => [other.id, draftInputs(now, other, wordBlanks)]))
+      const size = (wordBlanks ? item.parts.flatMap(wordsOf) : item.parts).length
+      const mine = Array.from({ length: size }, (_, index) => (index === part ? value : (inputs[item.id][index] ?? '')))
+      return { ...now, byWord: wordBlanks, inputs: { ...inputs, [item.id]: mine } }
+    })
+  /** Enter는 다음 칸으로, 마지막 칸이면 "답 확인"으로 옮긴다. 단어마다 빈칸이면 스페이스도 다음 칸으로 간다. */
   const moveOn = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+    const space = wordBlanks && event.key === ' '
+    if ((event.key !== 'Enter' && !space) || event.nativeEvent.isComposing) return
     event.preventDefault()
+    // 빈 칸에서 누른 스페이스는 무시해, 습관처럼 두 번 눌러도 칸을 건너뛰지 않는다.
+    if (space && !event.currentTarget.value.trim()) return
     const inputs = Array.from(passage.current?.querySelectorAll('input') ?? [])
-    const next = inputs[inputs.indexOf(event.currentTarget) + 1] ?? checkButton.current
-    next?.focus()
+    const next = inputs[inputs.indexOf(event.currentTarget) + 1]
+    if (next) next.focus()
+    else if (!space) checkButton.current?.focus()
   }
 
   return (
     <>
       <StoryHeading heading={heading} done={done} total={total} />
 
+      <div className="flex flex-wrap gap-x-8 gap-y-1">
+        <Switch
+          label="단어마다 빈칸"
+          hint={wordBlanks ? '스페이스를 누르면 다음 칸' : '이어진 단어는 한 칸'}
+          checked={wordBlanks}
+          disabled={saving}
+          onChange={(on) => setOptions({ wordBlanks: on })}
+        />
+        <Switch
+          label="해석 보기"
+          checked={showKo}
+          disabled={saving}
+          onChange={(on) => setOptions({ showKo: on })}
+        />
+      </div>
+
       <section ref={passage} aria-label="이야기" className="flex flex-col gap-1 rounded-xl border bg-card p-6">
         {rows.map(({ sentence, segments }) => (
-          <p key={sentence.id} lang="en" className="text-xl leading-[2.2]">
-            {segments.map((segment, index) =>
-              typeof segment === 'string' ? (
-                <span key={index}>{segment}</span>
-              ) : (
-                // 칸의 너비를 모두 같게 해 글자 수가 답을 알려주지 않게 한다 (W2).
-                <Input
-                  key={index}
-                  aria-label={`빈칸 ${numberOf(segment.item.id, segment.part)}`}
-                  value={draft.inputs[segment.item.id]?.[segment.part] ?? ''}
-                  onChange={(event) => write(segment.item, segment.part, event.target.value)}
-                  onFocus={() => setFocused(segment.item.id)}
-                  onKeyDown={moveOn}
-                  readOnly={busy}
-                  autoComplete="off"
-                  autoCapitalize="off"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  className="mx-1 inline-block h-10 w-36 px-2 align-baseline text-xl"
-                />
-              ),
-            )}
+          <div key={sentence.id}>
+            <p lang="en" className="text-xl leading-[2.2]">
+              {segments.map((segment, index) =>
+                typeof segment === 'string' ? (
+                  <span key={index}>{segment}</span>
+                ) : (
+                  // 칸의 너비를 모두 같게 해 글자 수가 답을 알려주지 않게 한다 (W2).
+                  <Input
+                    key={index}
+                    aria-label={`빈칸 ${numberOf(segment.item.id, segment.part)}`}
+                    value={draftInputs(draft, segment.item, wordBlanks)[segment.part] ?? ''}
+                    onChange={(event) => write(segment.item, segment.part, event.target.value)}
+                    onFocus={() => setFocused(segment.item.id)}
+                    onKeyDown={moveOn}
+                    readOnly={busy}
+                    autoComplete="off"
+                    autoCapitalize="off"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    className="mx-1 inline-block h-10 w-36 px-2 align-baseline text-xl"
+                  />
+                ),
+              )}
           </p>
+            {showKo && sentence.ko ? <p className="mb-3 text-base text-muted-foreground">{sentence.ko}</p> : null}
+          </div>
         ))}
       </section>
 
@@ -153,7 +204,7 @@ export function BlanksView({
             </Button>
             {draft.letter.includes(current.id) ? (
               <span lang="en" className="text-xl font-bold">
-                {current.parts.map((part) => `${part[0]} . . .`).join('   ')}
+                {current.parts.flatMap(wordsOf).map((word) => `${word[0]} . . .`).join('   ')}
               </span>
             ) : null}
           </div>
@@ -176,11 +227,51 @@ const RESULT_VIEW: Record<AnswerResult, { label: string; eye: FishEye; tone: Not
   different: { label: '원문과 다름', eye: '?', tone: 'diff', meme: 'differs' },
 }
 
-function Reason({ children }: { children: ReactNode }) {
+/** 자세한 설명이 있으면 네 가지로, 없으면 표현을 뽑을 때 받은 한 줄로 보여준다 (D30). */
+function Reason({ item: { usage, reason }, ask }: { item: MaterialExpression; ask?: ReactNode }) {
+  if (!usage) {
+    return (
+      <div className="flex flex-col gap-3">
+        <p className="text-base">
+          <span className="font-bold">왜 이 표현?</span>&nbsp; {reason}
+        </p>
+        {ask}
+      </div>
+    )
+  }
+  const { feeling, when, example, awkward, here } = usage
+  const english = (text: string) => (
+    <span lang="en" className="block text-lg">
+      {text}
+    </span>
+  )
   return (
-    <p className="text-base">
-      <span className="font-bold">왜 이 표현?</span>&nbsp; {children}
-    </p>
+    <section aria-label="왜 이 표현?" className="flex flex-col gap-2 rounded-lg border bg-card p-4">
+      <h4 className="font-bold">왜 이 표현?</h4>
+      <dl className="grid grid-cols-[6.5rem_1fr] gap-x-3 gap-y-3">
+        <dt className="text-muted-foreground">이 문장에서는</dt>
+        <dd>{here}</dd>
+        <dt className="text-muted-foreground">느낌</dt>
+        <dd>{feeling}</dd>
+        <dt className="text-muted-foreground">자주 쓰는 상황</dt>
+        <dd>
+          {when}
+          {english(example)}
+        </dd>
+        {awkward ? (
+          <>
+            <dt className="text-muted-foreground">어색한 예</dt>
+            <dd>
+              {english(awkward.text)}
+              {awkward.note}
+              <span className="mt-1 block text-muted-foreground">이렇게 말해요</span>
+              {english(awkward.better)}
+            </dd>
+          </>
+        ) : null}
+      </dl>
+      <p className="text-sm text-muted-foreground">AI가 만든 설명이라 틀릴 수 있어요.</p>
+    </section>
   )
 }
 
@@ -189,12 +280,18 @@ function ResultCard({
   met,
   sentence,
   answer,
+  diff,
+  usage,
 }: {
   item: MaterialExpression
   /** 전에 배운 표현을 새 문맥에서 푼 것 (D22) */
   met: boolean
   sentence: MaterialSentence | undefined
   answer: StoryAnswer
+  /** "차이 보기"의 버튼, 기다림, 실패 */
+  diff?: ReactNode
+  /** 자세한 설명이 없을 때의 버튼, 기다림, 실패 */
+  usage?: ReactNode
 }) {
   const { meme } = useMeme()
   const view = RESULT_VIEW[answer.result]
@@ -221,7 +318,7 @@ function ResultCard({
         {answer.result === 'correct' ? (
           <>
             {original}
-            <Reason>{item.reason}</Reason>
+            <Reason item={item} ask={usage} />
           </>
         ) : (
           <>
@@ -234,11 +331,19 @@ function ResultCard({
               </dd>
             </dl>
             {answer.result === 'form' && item.formNote ? <p>{item.formNote}</p> : null}
+            {answer.diffNote ? (
+              <div className="flex flex-col gap-1 rounded-lg border bg-card p-4">
+                {meme('diffNote') ? <p className="font-semibold">{meme('diffNote')}</p> : null}
+                <p>{answer.diffNote}</p>
+              </div>
+            ) : canCompare(answer) ? (
+              diff
+            ) : null}
             <details>
               <summary className="min-h-11 cursor-pointer py-2">쓰인 이유 보기</summary>
               <div className="mt-2 flex flex-col gap-3">
                 {original}
-                <Reason>{item.reason}</Reason>
+                <Reason item={item} ask={usage} />
               </div>
             </details>
           </>
@@ -251,10 +356,14 @@ function ResultCard({
 interface ResultsProps extends PassageProps {
   answerOf: (item: MaterialExpression) => StoryAnswer | undefined
   isMet?: (item: MaterialExpression) => boolean
+  /** 아직 설명이 없는 "원문과 다름"에 보여줄 것. 없으면 "차이 보기"를 뺀다. */
+  diffFor?: (item: MaterialExpression) => ReactNode
+  /** 자세한 설명이 없는 표현에 보여줄 것 */
+  usageFor?: (item: MaterialExpression) => ReactNode
 }
 
 /** 채점한 표현과, 빈칸을 채운 대목과 해석 (2-3) */
-export function StoryResults({ sentences, items, answerOf, isMet }: ResultsProps) {
+export function StoryResults({ sentences, items, answerOf, isMet, diffFor, usageFor }: ResultsProps) {
   return (
     <>
       <div className="flex flex-col gap-4">
@@ -267,6 +376,8 @@ export function StoryResults({ sentences, items, answerOf, isMet }: ResultsProps
               met={isMet?.(item) ?? false}
               sentence={sentences.find(({ id }) => id === item.sentence)}
               answer={answer}
+              diff={diffFor?.(item)}
+              usage={usageFor?.(item)}
             />
           ) : null
         })}

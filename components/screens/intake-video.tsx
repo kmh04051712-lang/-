@@ -8,7 +8,7 @@ import { useMaterial, type Finished } from '@/components/material-provider'
 import { PickButton } from '@/components/pick-button'
 import { PrivacyNote } from '@/components/privacy-note'
 import { useNotebook } from '@/components/notebook-provider'
-import { ResumeLatest } from '@/components/resume-notice'
+import { ResumeLatest, ResumeStudy } from '@/components/resume-notice'
 import { ScreenFrame } from '@/components/screen-frame'
 import { Reading } from '@/components/screens/reading'
 import { Input } from '@/components/ui/input'
@@ -96,6 +96,7 @@ export function IntakeVideo({ go, openSettings }: ScreenProps) {
     <ScreenFrame srTitle="넣기: 영상">
       <IntakeTabs active="video" go={go} />
       <ResumeLatest go={go} />
+      <ResumeStudy go={go} />
       <LinkField value={video.link} onChange={(link) => setVideo({ link })} />
       <p role="status" className="text-base empty:hidden">
         {linkProblem}

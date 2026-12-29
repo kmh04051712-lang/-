@@ -1,6 +1,8 @@
+import { explainDiff } from '@/lib/ai/diff'
 import { extractExpressions } from '@/lib/ai/extract'
 import type { GeminiOptions } from '@/lib/ai/gemini'
 import { AiError, type AiErrorKind } from '@/lib/ai/errors'
+import { explainUsage } from '@/lib/ai/usage'
 import { readTranscript } from '@/lib/ai/transcribe'
 import { canInclude, includeDialogue, sentencesToInclude } from '@/lib/domain/cuts'
 import {
@@ -24,8 +26,17 @@ import {
   textMaterial,
   wordsInText,
 } from '@/lib/domain/picking'
-import { answerStory, startStories, type StoryInput } from '@/lib/domain/story'
-import type { DateString, DialogueCut, MaterialFile, MaterialSentence, PickChoice } from '@/lib/domain/types'
+import { answerStory, canCompare, solvedStory, startStories, withDiffNote, type StoryInput } from '@/lib/domain/story'
+import type {
+  DateString,
+  DialogueCut,
+  MaterialFile,
+  MaterialSentence,
+  PickChoice,
+  SettingsFile,
+  WordStatus,
+} from '@/lib/domain/types'
+import { batchOf, changeStatus, withoutUsage, withUsage } from '@/lib/domain/words'
 import { allSentences, type ReadRange } from '@/lib/domain/transcript'
 import { parseVideoId } from '@/lib/domain/youtube'
 import { firstReadRange, heardSentences, skipsTooMuch, videoMaterial, type VideoInput } from '@/lib/domain/video'
@@ -280,3 +291,60 @@ export const saveAnswers = (store: NotebookStore, fileName: string, first: strin
     const next = answerStory({ vocab, studyLog, material: need(notebook, fileName) }, first, input, date)
     return { vocab: next.vocab, studyLog: next.studyLog, material: { fileName, material: next.material } }
   })
+
+/**
+ * "원문과 다름"인 답과 원문의 차이를 물어 자료 파일에 저장한다. AI 요청 1번 (W5).
+ * 저장한 설명이 있으면 부르지 않는다 (D5). id는 MaterialExpression.id다.
+ */
+export async function explainAnswer(
+  store: NotebookStore,
+  fileName: string,
+  id: string,
+  options: GeminiOptions,
+): Promise<void> {
+  const { settings } = store.notebook
+  if (!settings) throw new Error('설정을 읽지 못했어요.')
+  const material = need(store.notebook, fileName)
+  const item = material.expressions.find((other) => other.id === id)
+  const sentence = material.sentences.find((other) => other.id === item?.sentence)
+  const answer = solvedStory(material, id)?.answer
+  if (!item || !sentence || !answer || answer.diffNote || !canCompare(answer)) return
+
+  const { text, meaning, parts } = item
+  const note = await explainDiff(
+    { model: settings.model, text, meaning, parts, sentence: sentence.text, ko: sentence.ko ?? '', answer: answer.input },
+    options,
+  )
+  await store.update((notebook) => ({
+    material: { fileName, material: withDiffNote(need(notebook, fileName), id, note) },
+  }))
+}
+
+/** 단어장에서 상태를 바꾼다 (F2). */
+export const saveStatus = (store: NotebookStore, wordId: string, status: WordStatus, date: DateString) =>
+  store.update(({ vocab }) => ({ vocab: changeStatus(vocab, wordId, status, date) }))
+
+/**
+ * 이 표현이 든 묶음에서 아직 없는 "왜 이 표현?"의 자세한 설명을 만들어 저장한다. AI 요청 2번 (D30).
+ * 실패해도 이야기는 그대로 풀 수 있다. id는 MaterialExpression.id다.
+ */
+export async function addUsage(store: NotebookStore, fileName: string, id: string, options: GeminiOptions): Promise<void> {
+  const { settings } = store.notebook
+  if (!settings) throw new Error('설정을 읽지 못했어요.')
+  const material = need(store.notebook, fileName)
+  const batch = batchOf(material, id)
+  const items = batch ? withoutUsage(material, batch) : []
+  if (items.length === 0) return
+  const notes = await explainUsage({ model: settings.model, items, sentences: material.sentences }, options)
+  await store.update((notebook) => {
+    const next = withUsage({ material: need(notebook, fileName), vocab: notebook.vocab }, fileName, notes)
+    return { vocab: next.vocab, material: { fileName, material: next.material } }
+  })
+}
+
+/** 이야기를 보는 방식 */
+export type StoryOptions = Pick<SettingsFile, 'wordBlanks' | 'showKo'>
+
+/** 단어마다 빈칸을 둘지, 해석을 보일지 저장한다 (D29, D31). */
+export const saveStoryOptions = (store: NotebookStore, change: StoryOptions) =>
+  store.update(({ settings }) => (settings ? { settings: { ...settings, ...change } } : {}))

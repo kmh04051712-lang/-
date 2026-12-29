@@ -67,6 +67,14 @@ const shape =
 const result = oneOf('correct', 'form', 'different')
 const range = shape({ from: text, to: text })
 
+const usage = shape({
+  feeling: text,
+  when: text,
+  example: text,
+  here: text,
+  awkward: maybe(shape({ text, note: text, better: text })),
+})
+
 const material = shape({
   source: shape({ kind: oneOf('text', 'video'), title: text, addedAt: date, url: maybe(text) }),
   range: maybe(range),
@@ -120,6 +128,7 @@ const material = shape({
       forms: list(text),
       formNote: text,
       reason: text,
+      usage: maybe(usage),
     }),
   ),
   batches: list(shape({ part: text, items: list(text), choices: map(oneOf('learn', 'known')), met: maybe(list(text)) })),
@@ -153,6 +162,7 @@ const vocab = shape({
           parts: list(text),
           reason: text,
           formNote: text,
+          usage: maybe(usage),
           diffs: maybe(list(shape({ input: text, note: text }))),
         }),
       ),
@@ -169,6 +179,8 @@ const settings = shape({
   level: oneOf('A2', 'B1', 'B2', 'C1'),
   model: text,
   memeLevel: oneOf('none', 'mild', 'spicy'),
+  wordBlanks: maybe(flag),
+  showKo: maybe(flag),
 })
 
 const review = shape({

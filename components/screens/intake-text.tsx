@@ -6,7 +6,7 @@ import { HalfDone, JobFailed, JobRunning } from '@/components/job-notice'
 import { useMaterial, type Finished } from '@/components/material-provider'
 import { PickButton } from '@/components/pick-button'
 import { PrivacyNote } from '@/components/privacy-note'
-import { ResumeLatest } from '@/components/resume-notice'
+import { ResumeLatest, ResumeStudy } from '@/components/resume-notice'
 import { ScreenFrame } from '@/components/screen-frame'
 import { Textarea } from '@/components/ui/textarea'
 import { MAX_TEXT_LENGTH, SHORT_TEXT_SENTENCES, splitSentences } from '@/lib/domain/sentences'
@@ -39,6 +39,7 @@ export function IntakeText({ go, openSettings }: ScreenProps) {
     <ScreenFrame srTitle="넣기: 문장">
       <IntakeTabs active="text" go={go} />
       <ResumeLatest go={go} />
+      <ResumeStudy go={go} />
       <div className="relative">
         <label htmlFor="story-text" className="sr-only">
           영어 글

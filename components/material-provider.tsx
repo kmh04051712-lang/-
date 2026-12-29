@@ -74,7 +74,11 @@ interface MaterialContextValue {
   /** 그 부분만 실패한 이유. 앱을 닫으면 잊는다. */
   failureOf: (no: string) => JobError | null
   pickError: string | null
-  select: (fileName: string) => void
+  /** 자료를 멈춘 곳부터 연다. 표현을 주면 그 표현을 푼 대목부터 보여준다. */
+  select: (fileName: string, item?: { id: string; part: string }) => void
+  /** 단어장에서 연 표현 (F4). MaterialExpression.id */
+  viewing: string | null
+  closeView: () => void
   /** 문장을 저장하고 표현을 뽑는다. 끊긴 대화가 있으면 그 안내부터 본다. */
   start: (request: IntakeRequest) => Promise<Finished>
   /** 받아쓰지 못한 부분만 다시 읽는다 (V2). */
@@ -97,7 +101,7 @@ const MaterialContext = createContext<MaterialContextValue | null>(null)
 
 const isAbort = (error: unknown) => error instanceof DOMException && error.name === 'AbortError'
 
-const toJobError = (error: unknown): JobError =>
+export const toJobError = (error: unknown): JobError =>
   error instanceof AiError
     ? { kind: error.kind, message: error.detail }
     : { kind: 'folder', message: folderErrorText(error) }
@@ -109,6 +113,7 @@ export function MaterialProvider({ children }: { children: ReactNode }) {
   const [job, setJob] = useState<Job | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   const [chosenPart, setChosenPart] = useState<string | null>(null)
+  const [view, setView] = useState<{ fileName: string; id: string } | null>(null)
   const [failures, setFailures] = useState<Record<string, JobError>>({})
   const [pickError, setPickError] = useState<string | null>(null)
   const active = useRef<AbortController | null>(null)
@@ -123,6 +128,7 @@ export function MaterialProvider({ children }: { children: ReactNode }) {
       setJob(null)
       setSelected(null)
       setChosenPart(null)
+      setView(null)
       setFailures({})
       setPickError(null)
     },
@@ -249,9 +255,10 @@ export function MaterialProvider({ children }: { children: ReactNode }) {
     setJob(null)
   }, [])
 
-  const select = useCallback((fileName: string) => {
+  const select = useCallback((fileName: string, item?: { id: string; part: string }) => {
     setSelected(fileName)
-    setChosenPart(null)
+    setChosenPart(item?.part ?? null)
+    setView(item ? { fileName, id: item.id } : null)
     setPickError(null)
   }, [])
 
@@ -261,6 +268,13 @@ export function MaterialProvider({ children }: { children: ReactNode }) {
   const material = notebook ? findMaterial(notebook, fileName) : undefined
   const part = material && (material.parts.find(({ no }) => no === chosenPart) ?? defaultPart(material))
   const partNo = part?.no ?? null
+
+  const viewing = view?.fileName === fileName ? view.id : null
+  const closeView = useCallback(() => setView(null), [])
+  const selectPart = useCallback((no: string) => {
+    setChosenPart(no)
+    setView(null)
+  }, [])
 
   const failureOf = useCallback((no: string) => failures[`${fileName}/${no}`] ?? null, [failures, fileName])
   const retryPart = useCallback(
@@ -329,7 +343,9 @@ export function MaterialProvider({ children }: { children: ReactNode }) {
       fileName,
       material,
       part,
-      selectPart: setChosenPart,
+      selectPart,
+      viewing,
+      closeView,
       stay,
       failureOf,
       pickError,
@@ -353,6 +369,9 @@ export function MaterialProvider({ children }: { children: ReactNode }) {
       fileName,
       material,
       part,
+      selectPart,
+      viewing,
+      closeView,
       stay,
       failureOf,
       pickError,

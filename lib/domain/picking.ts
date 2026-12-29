@@ -1,4 +1,3 @@
-import { addDays } from '@/lib/domain/dates'
 import { hasForm, wordKey } from '@/lib/domain/match'
 import { splitSentences } from '@/lib/domain/sentences'
 import { batchPhase, isUnfinished } from '@/lib/domain/story'
@@ -14,6 +13,7 @@ import {
   type VocabWord,
   type WordSentence,
 } from '@/lib/domain/types'
+import { withStatus } from '@/lib/domain/words'
 
 /** 한 번에 고르는 표현 수 (W1) */
 export const BATCH_SIZE = 10
@@ -177,16 +177,6 @@ export function nextWordId(text: string, words: VocabWord[]): string {
 const sameMeaning = (word: VocabWord, item: MaterialExpression) =>
   wordKey(word.text) === wordKey(item.text) && word.meaning.trim() === item.meaning.trim()
 
-function withChoice(word: VocabWord, choice: PickChoice, date: DateString): VocabWord {
-  if (choice === 'known') {
-    const { learnedAt: _learnedAt, review: _review, ...rest } = word
-    return { ...rest, status: 'known' }
-  }
-  // 이미 배우는 중이면 배운 날과 복습 간격을 지킨다.
-  if (word.status === 'learning' && word.review) return word
-  return { ...word, status: 'learning', learnedAt: date, review: { interval: 1, due: addDays(date, 1) } }
-}
-
 /** "배우기"나 "이미 알아요"를 누른 결과를 자료와 단어장에 넣는다 (W1). */
 export function choose(
   now: { vocab: VocabFile; material: MaterialFile },
@@ -208,7 +198,7 @@ export function choose(
     forms: item.forms,
     sentences: [],
   }
-  const next = withSentence(withChoice(word, choice, date), wordSentence(now.material, fileName, item, date))
+  const next = withSentence(withStatus(word, choice === 'known' ? 'known' : 'learning', date), wordSentence(now.material, fileName, item, date))
 
   return {
     vocab: { ...now.vocab, words: found ? words.map((other) => (other === found ? next : other)) : [...words, next] },
