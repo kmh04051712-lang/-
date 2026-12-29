@@ -1,7 +1,11 @@
 import { extractExpressions } from '@/lib/ai/extract'
 import type { GeminiOptions } from '@/lib/ai/gemini'
+import { AiError } from '@/lib/ai/errors'
+import { readTranscript } from '@/lib/ai/transcribe'
 import { addExtraction, choose, linkMet, textMaterial, wordsInText } from '@/lib/domain/picking'
 import type { DateString, MaterialFile, PickChoice } from '@/lib/domain/types'
+import { allSentences } from '@/lib/domain/transcript'
+import { skipsTooMuch, videoMaterial, type VideoInput } from '@/lib/domain/video'
 import { materialFileName, titleFromText } from '@/lib/files/names'
 import type { Notebook } from '@/lib/files/notebook'
 import type { NotebookStore } from '@/lib/files/store'
@@ -15,11 +19,9 @@ function need(notebook: Notebook, fileName: string): MaterialFile {
   return material
 }
 
-/** 글을 문장으로 나눠 바로 저장한다. AI를 부르기 전이다 (I4). 파일 이름을 돌려준다. */
-export async function saveText(store: NotebookStore, text: string, date: DateString): Promise<string> {
-  const draft = textMaterial(text, '', date)
-  const title = titleFromText(draft.sentences[0].text)
-  const material = { ...draft, source: { ...draft.source, title } }
+/** 새 자료를 저장하고 파일 이름을 돌려준다. */
+async function saveNew(store: NotebookStore, material: MaterialFile): Promise<string> {
+  const { addedAt: date, title } = material.source
   let fileName = ''
   await store.update(({ materials, broken }) => {
     const existing = [...materials.map((item) => item.fileName), ...broken.map(({ path }) => path.split('/').at(-1) ?? '')]
@@ -27,6 +29,31 @@ export async function saveText(store: NotebookStore, text: string, date: DateStr
     return { material: { fileName, material } }
   })
   return fileName
+}
+
+/** 글을 문장으로 나눠 바로 저장한다. AI를 부르기 전이다 (I4). */
+export function saveText(store: NotebookStore, text: string, date: DateString): Promise<string> {
+  const material = textMaterial(text, '', date)
+  const title = titleFromText(material.sentences[0].text)
+  return saveNew(store, { ...material, source: { ...material.source, title } })
+}
+
+/** 영상을 받아쓰고 바로 저장한다. AI 요청 1번. 그 뒤에 실패해도 영상을 다시 읽지 않는다 (I4). */
+export async function saveVideo(
+  store: NotebookStore,
+  input: VideoInput,
+  date: DateString,
+  options: GeminiOptions,
+): Promise<string> {
+  const { settings } = store.notebook
+  if (!settings) throw new Error('설정을 읽지 못했어요.')
+  const transcript = await readTranscript({ model: settings.model, ...input }, options)
+  if (skipsTooMuch(allSentences(transcript).map(({ time }) => time))) {
+    throw new AiError('skipped', '받아쓴 문장 사이가 너무 많이 비어 있어요.')
+  }
+  const material = videoMaterial(input, transcript, date)
+  if (!material) throw new AiError('format', '문장의 시간이 고른 구간과 맞지 않아요.')
+  return saveNew(store, material)
 }
 
 /** 받아 둔 문장에서 표현을 뽑아 저장한다. AI 요청 1번 (X1). */

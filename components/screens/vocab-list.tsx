@@ -6,8 +6,10 @@ import { Highlighted } from '@/components/highlighted'
 import { ScreenFrame } from '@/components/screen-frame'
 import { FolderProblem, useFreshNotebook } from '@/components/screens/files-list'
 import { Segmented } from '@/components/segmented'
+import { TimeLink } from '@/components/time-link'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import type { WordStatus } from '@/lib/domain/types'
+import { sceneUrl } from '@/lib/domain/video'
 import type { ScreenProps } from '@/lib/screens'
 
 type Filter = 'all' | WordStatus
@@ -86,10 +88,14 @@ export function VocabList({ go }: ScreenProps) {
                                   <Highlighted sentence={sentence.text} highlights={sentence.parts} />
                                 </p>
                                 <p className="text-base text-muted-foreground">{sentence.ko}</p>
-                                <p className="text-base">
-                                  {material
-                                    ? [material.source.title, sentence.source?.time].filter(Boolean).join('  ')
-                                    : '원래 자료를 찾을 수 없어요. 문장과 해석은 여기 남아 있어요.'}
+                                <p className="flex flex-wrap gap-x-3 text-base">
+                                  {material ? material.source.title : '원래 자료를 찾을 수 없어요. 문장과 해석은 여기 남아 있어요.'}
+                                  {material && sentence.source?.time ? (
+                                    <TimeLink
+                                      time={sentence.source.time}
+                                      href={sceneUrl(material.source.url, sentence.source.time)}
+                                    />
+                                  ) : null}
                                 </p>
                               </div>
                             )

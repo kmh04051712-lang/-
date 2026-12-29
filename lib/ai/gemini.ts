@@ -102,6 +102,8 @@ async function askOnce(body: Record<string, unknown>, options: GeminiOptions): P
     throw new AiError('unknown', String(error))
   }
 
+  // 답이 다 온 뒤에 취소했어도 쓰지 않는다.
+  if (signal?.aborted) throw new DOMException('취소함', 'AbortError')
   if (!end) throw new AiError('truncated', '답이 끝나기 전에 연결이 끝났어요.')
   if (end.status !== 'completed') throw new AiError('truncated', `상태: ${end.status}`)
   return { text, usage: end.usage ?? {} }

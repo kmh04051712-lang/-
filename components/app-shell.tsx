@@ -9,7 +9,6 @@ import { CutEnd } from '@/components/screens/cut-end'
 import { FilesList } from '@/components/screens/files-list'
 import { IntakeText } from '@/components/screens/intake-text'
 import { IntakeVideo } from '@/components/screens/intake-video'
-import { Reading } from '@/components/screens/reading'
 import { RequestErrors } from '@/components/screens/request-errors'
 import { ReviewEmpty, ReviewEnd, ReviewResume, ReviewStart, ReviewStory } from '@/components/screens/review'
 import { StartFirst } from '@/components/screens/start-first'
@@ -28,7 +27,8 @@ const SCREENS: Record<ScreenId, (props: ScreenProps) => ReactElement> = {
   '0-3': () => <StartUnsupported />,
   '1-1': IntakeText,
   '1-2': IntakeVideo,
-  '1-3': Reading,
+  // 읽는 중과 실패는 넣기 화면 안에서 보여준다.
+  '1-3': IntakeVideo,
   '1-4': CutEnd,
   '1-5': CutCases,
   '1-6': RequestErrors,

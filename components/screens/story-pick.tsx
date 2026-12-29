@@ -6,11 +6,14 @@ import { HalfDone, JobFailed, JobRunning } from '@/components/job-notice'
 import { useMaterial } from '@/components/material-provider'
 import { useMeme } from '@/components/meme-provider'
 import { Notice } from '@/components/notice'
+import { sentenceCounts } from '@/components/part-card'
 import { ScreenFrame } from '@/components/screen-frame'
 import { Segmented } from '@/components/segmented'
+import { TimeLink } from '@/components/time-link'
 import { Button } from '@/components/ui/button'
 import { currentBatch, metExpressions, remainingItems } from '@/lib/domain/picking'
 import type { ExpressionKind, MaterialExpression, MaterialFile, MaterialSentence, PickChoice } from '@/lib/domain/types'
+import { sceneUrl } from '@/lib/domain/video'
 import type { ScreenProps } from '@/lib/screens'
 
 const CHOICES: { value: PickChoice; label: string }[] = [
@@ -86,11 +89,13 @@ function NothingToPick({ material, go, openSettings }: ScreenProps & { material:
 interface ExpressionCardProps {
   item: MaterialExpression
   sentence: MaterialSentence | undefined
+  /** 영상의 주소. 글이면 없다. */
+  url: string | undefined
   choice: PickChoice | null
   onChoose: (choice: PickChoice) => void
 }
 
-function ExpressionCard({ item, sentence, choice, onChoose }: ExpressionCardProps) {
+function ExpressionCard({ item, sentence, url, choice, onChoose }: ExpressionCardProps) {
   return (
     <li className="flex flex-col gap-3 rounded-xl border bg-card p-6">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -98,8 +103,7 @@ function ExpressionCard({ item, sentence, choice, onChoose }: ExpressionCardProp
           {item.text}
         </h3>
         <span className="text-base text-muted-foreground">{KIND_LABEL[item.kind]}</span>
-        {/* 누르면 그 장면을 여는 것은 스프린트 4에서 붙인다. */}
-        {sentence?.time ? <span className="text-base text-muted-foreground">{sentence.time}</span> : null}
+        {sentence?.time ? <TimeLink time={sentence.time} href={sceneUrl(url, sentence.time)} /> : null}
       </div>
       <p className="text-base">{item.meaning}</p>
       <p lang="en" className="text-xl">
@@ -139,6 +143,13 @@ export function StoryPick({ go, openSettings }: ScreenProps) {
       <ScreenFrame srTitle="단어와 이야기: 단어 고르기">
         {material ? <h2 className="text-[28px] leading-tight font-bold">{material.source.title}</h2> : null}
 
+        {material?.source.kind === 'video' && material.sentences.length > 0 ? (
+          <p className="text-muted-foreground">
+            {material.range ? `${material.range.from} ~ ${material.range.to}, ` : ''}
+            {sentenceCounts(material.sentences)}
+          </p>
+        ) : null}
+
         {met.length > 0 ? (
           <p className="rounded-xl border bg-card px-6 py-4">
             배우는 중인 표현을 다시 만났어요: <strong lang="en">{met.map(({ text }) => text).join(', ')}</strong>. 새 문장을
@@ -165,6 +176,7 @@ export function StoryPick({ go, openSettings }: ScreenProps) {
                   key={item.id}
                   item={item}
                   sentence={material?.sentences.find(({ id }) => id === item.sentence)}
+                  url={material?.source.url}
                   choice={choices[item.id] ?? null}
                   onChoose={(choice) => void pick(item.id, choice)}
                 />

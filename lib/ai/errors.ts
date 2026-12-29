@@ -3,6 +3,12 @@ export type AiErrorKind =
   | 'quota'
   | 'key'
   | 'video'
+  /** 구간이 영상의 끝을 넘음 */
+  | 'range'
+  /** 말소리가 없음 */
+  | 'silent'
+  /** 받아쓰면서 중간을 크게 건너뜀 (D23) */
+  | 'skipped'
   | 'blocked'
   | 'offline'
   | 'truncated'
@@ -64,7 +70,9 @@ export function classifyError(status: number, body: unknown): AiError {
     return new AiError('quota', detail)
   }
   if (BUSY.has(code) || status === 429 || status >= 500) return new AiError('busy', detail)
-  // 비공개 영상의 실제 오류 모양은 아직 확인하지 못했다. 스프린트 1의 시험에서 보고 좁힌다.
+  // 구간의 시작이 영상 길이를 넘으면 400 invalid_request로 온다 (2026-12-29 확인).
+  if (/media data is empty/i.test(message)) return new AiError('range', detail)
+  // 없는 영상은 403 permission_denied로 온다 (2026-12-29 확인). 비공개 영상은 아직 확인하지 못했다.
   if (status === 403 || code === 'permission_denied' || /video|youtube/i.test(message)) {
     return new AiError('video', detail)
   }

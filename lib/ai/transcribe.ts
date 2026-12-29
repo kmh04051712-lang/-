@@ -1,8 +1,10 @@
-import { askGemini, type GeminiOptions, type ModelId, type Usage } from '@/lib/ai/gemini'
+import { AiError } from '@/lib/ai/errors'
+import { askGemini, type GeminiOptions, type Usage } from '@/lib/ai/gemini'
+import { parseTranscript, type Transcript } from '@/lib/domain/transcript'
 import { videoUrl } from '@/lib/domain/youtube'
 
 export interface TranscribeInput {
-  model: ModelId
+  model: string
   videoId: string
   /** 초. 원본 영상 기준 */
   from: number
@@ -12,7 +14,9 @@ export interface TranscribeInput {
 const PROMPT = `Transcribe all the English speech in this video, from the first word to the last.
 
 Rules:
-- Write exactly what is said, one sentence per item, in order. Do not summarize, skip, correct, or translate.
+- Write exactly what is said, in order. Do not summarize, skip, correct, or translate.
+- Keep going until the end of the clip. Never jump ahead or leave out a stretch of speech.
+- One item is one complete grammatical sentence, from its first word to its final period, question mark, or exclamation point, even if it is 40 words long or the speaker pauses. Never split a sentence into caption-sized pieces.
 - Listen to the audio. Do not copy on-screen captions, and do not transcribe song lyrics or background music.
 - "time" is when the sentence starts, as MM:SS, taken from the video's timestamps.
 - "clear" is false if any word is hard to hear, is a guess, or if the sentence is cut off. Otherwise it is true. Never invent words to fill a gap.
@@ -66,4 +70,13 @@ export function transcribeRequest({ model, videoId, from, to }: TranscribeInput)
 
 export function transcribe(input: TranscribeInput, options: GeminiOptions): Promise<{ text: string; usage: Usage }> {
   return askGemini(transcribeRequest(input), options)
+}
+
+/** 받아쓰고 형식까지 검사한다. 온전하지 않은 답은 쓰지 않는다. */
+export async function readTranscript(input: TranscribeInput, options: GeminiOptions): Promise<Transcript> {
+  const { text } = await transcribe(input, options)
+  const parsed = parseTranscript(text)
+  if (parsed.ok) return parsed.transcript
+  if (/^\s*\{\s*"dialogues"\s*:\s*\[\s*\]\s*\}\s*$/.test(text)) throw new AiError('silent', parsed.reason)
+  throw new AiError('format', parsed.reason)
 }

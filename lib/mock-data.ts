@@ -272,40 +272,5 @@ export const RETURNED_WORDS: ReturnedWord[] = [
   },
 ]
 
-export interface PartCardData {
-  id: string
-  title: string
-  range?: string
-  topic?: string
-  statusFish?: 'done' | 'picking'
-  statusText?: string
-  counts?: string
-  saved?: string
-  waiting?: boolean
-}
-
-export const READING_PARTS: PartCardData[] = [
-  {
-    id: 'p1',
-    title: '부분 1',
-    range: '3:00-11:48',
-    topic: '막차를 놓친 날',
-    statusFish: 'done',
-    statusText: '끝',
-    counts: '문장 96개, 잘 안 들린 문장 4개',
-  },
-  {
-    id: 'p2-1',
-    title: '부분 2-1',
-    range: '11:48-21:40',
-    topic: '새 직장 이야기',
-    statusFish: 'picking',
-    statusText: '표현 고르는 중',
-    counts: '문장 108개, 잘 안 들린 문장 7개',
-    saved: '문장은 저장됨',
-  },
-  { id: 'p2-2', title: '부분 2-2', waiting: true },
-]
-
 export const SAMPLE_VIDEO_URL = 'https://www.youtube.com/watch?v=abc123xyz00'
 export const CUT_END_BAR = { start: '12:41', cut: '13:00', end: '13:25', startSec: 12 * 60 + 41, cutSec: 13 * 60, endSec: 13 * 60 + 25 }

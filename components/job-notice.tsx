@@ -2,19 +2,19 @@
 
 import type { ReactNode } from 'react'
 import { Fish, FishBubbles, staticFish } from '@/components/fish'
-import type { Job, JobError } from '@/components/material-provider'
+import { useMaterial, type Job, type JobError } from '@/components/material-provider'
 import { useMeme } from '@/components/meme-provider'
 import { Notice } from '@/components/notice'
 import { Button } from '@/components/ui/button'
 import { quotaResetHour } from '@/lib/domain/dates'
 import type { MemeKey } from '@/lib/meme-copy'
+import { formatTime } from '@/lib/time'
 
 interface ErrorCopy {
   fish: string
   meme?: MemeKey
   text: string
-  action?: 'settings' | 'other'
-  label?: string
+  actions?: { label: string; to: 'settings' | 'edit' | 'other' }[]
 }
 
 const TRY_AGAIN = '아래 버튼으로 다시 해 주세요.'
@@ -29,13 +29,52 @@ function errorCopy({ kind, message }: JobError): ErrorCopy {
         fish: '><(((-> zZ',
         meme: 'rateLimited',
         text: `오늘 쓸 수 있는 요청을 다 썼어요. 오후 ${quotaResetHour()}시에 풀려요.`,
-        action: 'settings',
-        label: '다른 모델 고르기',
+        actions: [{ label: '다른 모델 고르기', to: 'settings' }],
       }
     case 'key':
-      return { fish, text: 'API 키가 맞지 않아요. 키를 확인해 주세요.', action: 'settings', label: '키 다시 입력하기' }
+      return {
+        fish,
+        text: 'API 키가 맞지 않아요. 키를 확인해 주세요.',
+        actions: [{ label: '키 다시 입력하기', to: 'settings' }],
+      }
+    case 'video':
+      return {
+        fish,
+        meme: 'noInvite',
+        text: '공개 영상만 읽을 수 있어요. 영상이 공개인지, 주소가 맞는지 확인해 주세요.',
+        actions: [{ label: '다른 링크 넣기', to: 'edit' }],
+      }
+    case 'range':
+      return {
+        fish,
+        text: '이 구간에는 영상이 없어요. 영상 길이를 확인하고 구간을 바꿔 주세요.',
+        actions: [{ label: '구간 바꾸기', to: 'edit' }],
+      }
+    case 'silent':
+      return {
+        fish,
+        text: '이 구간에서 영어 말소리를 찾지 못했어요.',
+        actions: [
+          { label: '구간 바꾸기', to: 'edit' },
+          { label: '다른 자료 넣기', to: 'other' },
+        ],
+      }
     case 'blocked':
-      return { fish, meme: 'rejected', text: '이 자료는 처리할 수 없어요.', action: 'other', label: '다른 자료 넣기' }
+      return {
+        fish,
+        meme: 'rejected',
+        text: '이 자료는 처리할 수 없어요.',
+        actions: [
+          { label: '구간 바꾸기', to: 'edit' },
+          { label: '다른 자료 넣기', to: 'other' },
+        ],
+      }
+    case 'skipped':
+      return {
+        fish,
+        text: '받아쓰면서 중간을 크게 건너뛰어서 쓰지 않았어요. 다시 시도해 주세요. 원래 말이 없는 곳이 길면 구간을 바꿔 주세요.',
+        actions: [{ label: '구간 바꾸기', to: 'edit' }],
+      }
     case 'offline':
       return { fish, meme: 'offline', text: `인터넷 연결을 확인하고 ${TRY_AGAIN}` }
     case 'truncated':
@@ -52,14 +91,25 @@ function errorCopy({ kind, message }: JobError): ErrorCopy {
 /** 표현을 뽑는 동안. 가짜 퍼센트는 쓰지 않는다. */
 export function JobRunning({ job }: { job: Job }) {
   const { meme } = useMeme()
+  const { cancel } = useMaterial()
   return (
     <div role="status">
-      <Notice fish={<FishBubbles text={staticFish()} bubbles={['.', 'o', 'O']} />} meme={meme('reading')}>
+      <Notice
+        fish={<FishBubbles text={staticFish()} bubbles={['.', 'o', 'O']} />}
+        meme={meme('reading')}
+        actions={
+          <Button type="button" variant="outline" onClick={cancel}>
+            그만두기
+          </Button>
+        }
+      >
         {job.retry > 0
           ? `요청이 잠시 몰려서 기다리고 있어요. 다시 시도 ${job.retry}/2`
           : job.fileName
             ? '표현을 고르는 중이에요. 문장은 폴더에 저장했어요.'
-            : '문장을 폴더에 저장하는 중이에요.'}
+            : job.request?.kind === 'video'
+              ? `영상을 읽는 중이에요. ${formatTime(job.request.input.from)} ~ ${formatTime(job.request.input.to)}`
+              : '문장을 폴더에 저장하는 중이에요.'}
       </Notice>
     </div>
   )
@@ -70,22 +120,37 @@ interface JobFailedProps {
   openSettings: () => void
   /** 다른 자료를 넣으러 간다. */
   onOther: () => void
+  /** 링크나 구간을 고치러 간다. 글이면 없다. */
+  onEdit?: () => void
+  /** 받아쓰기부터 다시 한다. 문장이 저장됐으면 없다. */
+  onRetry?: () => void
 }
 
 /** 실패한 이유와 다음에 누를 것 (PRD 7장) */
-export function JobFailed({ error, openSettings, onOther }: JobFailedProps) {
+export function JobFailed({ error, openSettings, onOther, onEdit, onRetry }: JobFailedProps) {
   const { meme } = useMeme()
   const copy = errorCopy(error)
+  const go = { settings: openSettings, other: onOther, edit: onEdit }
+  const actions = copy.actions?.filter(({ to }) => go[to]) ?? []
   return (
     <div role="alert">
       <Notice
         fish={<Fish text={copy.fish} />}
         meme={copy.meme ? meme(copy.meme) : null}
         actions={
-          copy.action ? (
-            <Button type="button" variant="outline" onClick={copy.action === 'settings' ? openSettings : onOther}>
-              {copy.label}
-            </Button>
+          actions.length > 0 || onRetry ? (
+            <>
+              {onRetry ? (
+                <Button type="button" onClick={onRetry}>
+                  다시 시도
+                </Button>
+              ) : null}
+              {actions.map(({ label, to }) => (
+                <Button key={label} type="button" variant="outline" onClick={go[to]}>
+                  {label}
+                </Button>
+              ))}
+            </>
           ) : null
         }
       >

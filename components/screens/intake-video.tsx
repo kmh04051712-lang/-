@@ -1,130 +1,136 @@
 'use client'
 
-import { useId, useState } from 'react'
-import { Fish, staticFish } from '@/components/fish'
+import { useEffect, useId, useRef } from 'react'
 import { IntakeTabs } from '@/components/intake-tabs'
+import { JobRunning } from '@/components/job-notice'
 import { LinkField } from '@/components/link-field'
-import { Notice } from '@/components/notice'
+import { useMaterial } from '@/components/material-provider'
 import { PickButton } from '@/components/pick-button'
 import { PrivacyNote } from '@/components/privacy-note'
 import { ScreenFrame } from '@/components/screen-frame'
+import { Reading } from '@/components/screens/reading'
 import { Input } from '@/components/ui/input'
 import { Slider } from '@/components/ui/slider'
-import { SAMPLE_VIDEO_URL } from '@/lib/mock-data'
+import { parseSpokenTime } from '@/lib/domain/transcript'
+import { MAX_VIDEO_SECONDS, readVideoForm } from '@/lib/domain/video'
 import type { ScreenProps } from '@/lib/screens'
-import { formatTime, parseTime } from '@/lib/time'
+import { formatTime } from '@/lib/time'
 
-const MAX_SLIDER = 3600
-const MAX_RANGE = 3600
-const SPLIT_FROM = 600
+export function IntakeVideo({ go, openSettings }: ScreenProps) {
+  const id = useId()
+  const { video, setVideo, job, running, start, extractAgain, dismiss } = useMaterial()
+  const shown = useRef(true)
+  useEffect(() => {
+    shown.current = true
+    return () => {
+      shown.current = false
+    }
+  }, [])
 
-export function IntakeVideo({ go }: ScreenProps) {
-  const startId = useId()
-  const endId = useId()
-  const [url, setUrl] = useState(SAMPLE_VIDEO_URL)
-  const [start, setStart] = useState(180)
-  const [end, setEnd] = useState(1680)
-  const [startText, setStartText] = useState('3:00')
-  const [endText, setEndText] = useState('28:00')
-
-  const duration = end - start
-  const minutes = Math.round(duration / 60)
-  const tooLong = duration > MAX_RANGE
-  const invalid = duration <= 0
-
-  const commit = (which: 'start' | 'end', text: string) => {
-    const parsed = parseTime(text)
-    if (which === 'start') {
-      if (parsed !== null && parsed < end) {
-        setStart(parsed)
-        setStartText(formatTime(parsed))
-      } else setStartText(formatTime(start))
-    } else if (parsed !== null && parsed > start) {
-      setEnd(parsed)
-      setEndText(formatTime(parsed))
-    } else setEndText(formatTime(end))
+  // 기다리는 동안 다른 화면으로 갔으면 끌고 오지 않는다.
+  const follow = async (work: Promise<boolean>) => {
+    window.scrollTo({ top: 0 })
+    if ((await work) && shown.current) go('2-1')
   }
+
+  const request = job?.request
+  if (job && request?.kind === 'video') {
+    return (
+      <Reading
+        job={job}
+        input={request.input}
+        openSettings={openSettings}
+        onRetry={() => void follow(start(request))}
+        onExtract={(fileName) => void follow(extractAgain(fileName))}
+        onEdit={dismiss}
+        onOther={() => {
+          dismiss()
+          go('1-1')
+        }}
+      />
+    )
+  }
+
+  const form = readVideoForm(video.link, video.start, video.end)
+  const rangeProblem = !form.ok && form.at === 'range' ? form.reason : null
+  const linkProblem = !form.ok && form.at === 'link' ? form.reason : null
+  const from = parseSpokenTime(video.start)
+  const to = parseSpokenTime(video.end)
+  const ordered = from !== null && to !== null && to > from
 
   const onSlide = (value: number | readonly number[]) => {
-    if (!Array.isArray(value)) return
-    const [nextStart, nextEnd] = value as number[]
-    setStart(nextStart)
-    setEnd(nextEnd)
-    setStartText(formatTime(nextStart))
-    setEndText(formatTime(nextEnd))
+    if (typeof value === 'number') return
+    setVideo({ start: formatTime(value[0]), end: formatTime(value[1]) })
   }
+
+  const timeInput = (which: 'start' | 'end', label: string) => (
+    <div className="flex flex-col gap-2">
+      <label htmlFor={`${id}-${which}`} className="text-base">
+        {label}
+      </label>
+      <Input
+        id={`${id}-${which}`}
+        value={video[which]}
+        aria-invalid={rangeProblem !== null}
+        aria-describedby={`${id}-range-problem`}
+        onChange={(event) => setVideo({ [which]: event.target.value })}
+        className="w-28"
+      />
+    </div>
+  )
 
   return (
     <ScreenFrame srTitle="넣기: 영상">
       <IntakeTabs active="video" go={go} />
-      <LinkField value={url} onChange={setUrl} />
+      <LinkField value={video.link} onChange={(link) => setVideo({ link })} />
+      <p role="status" className="text-base empty:hidden">
+        {linkProblem}
+      </p>
 
-      <section aria-labelledby="range-heading" className="flex flex-col gap-4 rounded-xl border bg-card p-6">
-        <h2 id="range-heading" className="text-base font-bold">
+      <section aria-labelledby={`${id}-range`} className="flex flex-col gap-4 rounded-xl border bg-card p-6">
+        <h2 id={`${id}-range`} className="text-base font-bold">
           어디부터 어디까지
         </h2>
         <div className="flex flex-wrap items-start gap-x-6 gap-y-4">
-          <div className="flex flex-col gap-2">
-            <label htmlFor={startId} className="text-base">
-              시작
-            </label>
-            <Input
-              id={startId}
-              value={startText}
-              inputMode="numeric"
-              onChange={(event) => setStartText(event.target.value)}
-              onBlur={(event) => commit('start', event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') commit('start', event.currentTarget.value)
-              }}
-              className="w-28"
-            />
-          </div>
-          <div className="flex flex-col gap-2">
-            <label htmlFor={endId} className="text-base">
-              끝
-            </label>
-            <Input
-              id={endId}
-              value={endText}
-              inputMode="numeric"
-              aria-invalid={tooLong}
-              onChange={(event) => setEndText(event.target.value)}
-              onBlur={(event) => commit('end', event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') commit('end', event.currentTarget.value)
-              }}
-              className="w-28"
-            />
-            {tooLong ? <p className="text-base font-medium">한 번에 60분까지예요</p> : null}
-          </div>
-          <p className="pt-9 text-base text-muted-foreground">{minutes}분</p>
+          {timeInput('start', '시작')}
+          {timeInput('end', '끝')}
+          {ordered ? (
+            <p className="pt-9 text-base text-muted-foreground">
+              {Math.floor((to - from) / 60)}분{(to - from) % 60 ? ` ${Math.floor((to - from) % 60)}초` : ''}
+            </p>
+          ) : null}
         </div>
-        <div className="px-3 pt-2">
-          <Slider
-            min={0}
-            max={MAX_SLIDER}
-            step={10}
-            minStepsBetweenValues={1}
-            value={[Math.min(start, MAX_SLIDER), Math.min(end, MAX_SLIDER)]}
-            onValueChange={onSlide}
-            aria-label="구간"
-          />
-          <div className="mt-2 flex justify-between text-base text-muted-foreground">
-            <span>0분</span>
-            <span>60분</span>
+        <p id={`${id}-range-problem`} role="status" className="text-base font-medium empty:hidden">
+          {rangeProblem}
+        </p>
+        {/* 눈금을 영상 길이에 맞추는 것은 스프린트 10에서 한다 (D7). */}
+        {ordered && to <= MAX_VIDEO_SECONDS ? (
+          <div className="px-3 pt-2">
+            <Slider
+              min={0}
+              max={MAX_VIDEO_SECONDS}
+              step={10}
+              minStepsBetweenValues={1}
+              value={[from, to]}
+              onValueChange={onSlide}
+              aria-label="구간"
+            />
+            <div className="mt-2 flex justify-between text-base text-muted-foreground">
+              <span>0분</span>
+              <span>60분</span>
+            </div>
           </div>
-        </div>
+        ) : null}
       </section>
 
-      {duration > SPLIT_FROM ? (
-        <Notice fish={<Fish text={staticFish()} />}>
-          10분이 넘어서 주제가 바뀌는 곳에서 나눠 드려요. 끊긴 대화를 찾으려고 앞뒤 1분씩 더 읽어요.
-        </Notice>
-      ) : null}
-
+      {running && job ? <JobRunning job={job} /> : null}
       <PrivacyNote />
-      <PickButton onClick={() => go('1-3')} disabled={tooLong || invalid} />
+      <PickButton
+        onClick={() => {
+          if (form.ok) void follow(start({ kind: 'video', input: form.input }))
+        }}
+        disabled={running || !form.ok}
+      />
     </ScreenFrame>
   )
 }

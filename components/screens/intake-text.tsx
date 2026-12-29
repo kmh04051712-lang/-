@@ -13,6 +13,7 @@ import type { ScreenProps } from '@/lib/screens'
 
 export function IntakeText({ go, openSettings }: ScreenProps) {
   const { draft, setDraft, job, running, start, extractAgain } = useMaterial()
+  const request = job?.request
   const shown = useRef(true)
   useEffect(() => {
     shown.current = true
@@ -25,7 +26,7 @@ export function IntakeText({ go, openSettings }: ScreenProps) {
   const count = useMemo(() => splitSentences(draft).length, [draft])
   const over = text.length - MAX_TEXT_LENGTH
   // 글을 고치면 새 자료로 본다. 고치지 않았으면 저장된 문장으로 다시 한다.
-  const failed = job?.error && job.text === text ? { ...job, error: job.error } : null
+  const failed = job?.error && request?.kind === 'text' && request.text === text ? { ...job, error: job.error } : null
   const saved = failed?.fileName ?? null
 
   // 기다리는 동안 다른 화면으로 갔으면 끌고 오지 않는다.
@@ -73,7 +74,7 @@ export function IntakeText({ go, openSettings }: ScreenProps) {
       <PrivacyNote />
       {saved ? null : (
         <PickButton
-          onClick={() => void follow(start(text))}
+          onClick={() => void follow(start({ kind: 'text', text }))}
           disabled={running || count === 0 || over > 0}
         />
       )}

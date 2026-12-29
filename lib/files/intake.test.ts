@@ -5,7 +5,7 @@ import type { VocabFile } from '@/lib/domain/types'
 import { FakeDirectory } from '@/lib/files/fake-folder'
 import { NotebookFolder } from '@/lib/files/folder'
 import { parseMaterial, parseVocab, toJson } from '@/lib/files/format'
-import { extractInto, findMaterial, savePick, saveText } from '@/lib/files/intake'
+import { extractInto, findMaterial, savePick, saveText, saveVideo } from '@/lib/files/intake'
 import { readNotebook } from '@/lib/files/notebook'
 import { NotebookStore } from '@/lib/files/store'
 
@@ -172,5 +172,64 @@ describe('고르기', () => {
     expect(first.batches[0].items).toHaveLength(10)
     expect(remainingItems(first, '1')).toEqual(['x11', 'x12'])
     expect(remainingItems(addBatch(first, '1'), '1')).toEqual([])
+  })
+})
+
+describe('영상 넣기', () => {
+  const VIDEO = { videoId: 'jNQXAC9IVRw', from: 180, to: 780 }
+  const NAME = '2026-12-29_막차 이야기.json'
+  const sentence = (time: string, text: string, clear = true) => ({ time, text, clear })
+  const answer = (value: unknown) =>
+    vi.fn(async (_url: unknown, _init?: RequestInit) => {
+      const events = [
+        { event_type: 'step.delta', delta: { type: 'text', text: JSON.stringify(value) } },
+        { event_type: 'interaction.completed', interaction: { status: 'completed' } },
+      ]
+      return new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(''))
+    })
+  const heard = {
+    dialogues: [
+      {
+        topic: '막차 이야기',
+        sentences: [
+          sentence('3:01', "We'll figure something out."),
+          sentence('3:05', 'It turned out fine.', false),
+          sentence('3:09', 'We ended up laughing.'),
+        ],
+      },
+    ],
+  }
+
+  it('받아쓴 즉시 저장하고, 뒤에서 실패하면 표현 뽑기만 다시 한다', async () => {
+    const { disk, store } = await start()
+    expect(await saveVideo(store, VIDEO, DAY, options(answer(heard)))).toBe(NAME)
+    const saved = parseMaterial(disk.directories.get('자료')!.files.get(NAME)!.text)
+    expect(saved).toMatchObject({
+      ok: true,
+      value: { source: { title: '막차 이야기', url: 'https://www.youtube.com/watch?v=jNQXAC9IVRw' }, parts: [{ status: 'transcribed' }] },
+    })
+    await expect(extractInto(store, NAME, DAY, options(async () => new Response(null, { status: 401 })))).rejects.toMatchObject({ kind: 'key' })
+
+    const again = gemini()
+    await extractInto(store, NAME, DAY, options(again))
+    expect(again).toHaveBeenCalledTimes(1)
+    expect(String(again.mock.calls[0][1]?.body)).not.toContain('"type":"video"')
+    // 잘 안 들린 두 번째 문장에서는 뽑지 않는다 (X3).
+    const material = findMaterial(store.notebook, NAME)!
+    expect(material.expressions.map(({ text }) => text)).toEqual(['figure out', 'end up'])
+
+    await savePick(store, NAME, 'x1', 'learn', DAY)
+    expect(store.notebook.vocab.words[0].sentences[0].source).toEqual({ file: NAME, sentence: 1, time: '3:01' })
+  })
+
+  it.each([
+    ['말소리 없음', { dialogues: [] }, 'silent'],
+    ['형식이 다름', { dialogues: [{ topic: 't', sentences: [{ time: '?', text: 'a', clear: true }] }] }, 'format'],
+    ['중간을 건너뜀', { dialogues: [{ topic: 't', sentences: [sentence('3:01', 'A.'), sentence('12:50', 'B.')] }] }, 'skipped'],
+    ['시간이 엉뚱함', { dialogues: [{ topic: 't', sentences: [sentence('59:00', 'A.')] }] }, 'format'],
+  ])('%s이면 저장하지 않는다', async (_, value, kind) => {
+    const { disk, store } = await start()
+    await expect(saveVideo(store, VIDEO, DAY, options(answer(value)))).rejects.toMatchObject({ kind })
+    expect(disk.directories.has('자료')).toBe(false)
   })
 })

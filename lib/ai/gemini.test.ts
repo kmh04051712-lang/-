@@ -93,6 +93,15 @@ describe('askGemini', () => {
     })
   })
 
+  it('답이 온 뒤에 취소해도 쓰지 않는다', async () => {
+    const controller = new AbortController()
+    const late = async () => {
+      controller.abort()
+      return stream([delta('ok'), completed()])
+    }
+    await expect(ask(late, { signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' })
+  })
+
   it('다시 하려고 기다리는 중에도 취소된다', async () => {
     const controller = new AbortController()
     const asked = ask(async () => failure(503, 'service_unavailable'), {
@@ -117,6 +126,11 @@ describe('classifyError', () => {
       },
     ]
     expect(classifyError(400, body).kind).toBe('key')
+  })
+  it('영상 끝을 넘은 구간과 없는 영상을 구분한다', () => {
+    const message = 'Unable to process input: the file or media data is empty, corrupted, or malformed.'
+    expect(classifyError(400, { error: { code: 'invalid_request', message } }).kind).toBe('range')
+    expect(classifyError(403, { error: { code: 'permission_denied', message: 'm' } }).kind).toBe('video')
   })
   it('내용이 없어도 멈추지 않는다', () => {
     expect(classifyError(400, null)).toBeInstanceOf(AiError)
