@@ -23,6 +23,7 @@ npm run dev
 | --- | --- |
 | http://localhost:3000 | 실제 앱. 기능을 하나씩 연결하는 중 |
 | http://localhost:3000/transcribe-test | 받아쓰기 시험. Gemini API 키를 넣고 공개 유튜브 영상을 받아써 정확도를 잼 |
+| http://localhost:3000/storage-test | 저장 시험. 빈 폴더에 예시 파일을 쓰고 다시 읽어 비교 |
 | http://localhost:3000/mockup | 비교용 시안. 오른쪽 아래 "시안 보기" 목록에서 원하는 화면으로 바로 이동 |
 
 시안 코드는 `mockup/`에 따로 복사해 두었으므로, 앱을 고칠 때는 `components/`와 `lib/`만 고칩니다. `components/ui/`와 `app/globals.css`는 둘이 함께 씁니다.
@@ -37,4 +38,4 @@ npm run check
 
 ## 아직 연결되지 않은 것
 
-받아쓰기 시험 화면만 Gemini를 부릅니다. 앱 화면에는 아직 Gemini와 폴더 저장이 연결되어 있지 않습니다. 앱의 내용은 `lib/mock-data.ts`의 예시 데이터이고, 새로고침하면 입력한 내용이 초기화됩니다.
+처음 설정, 글 넣기, 단어 고르기, 내 파일, 단어장은 고른 폴더의 실제 파일로 움직입니다. 영상 넣기와 복습하기는 아직 예시 화면이라 저장되지 않고, 이야기 빈칸은 준비 중입니다. 예시 화면의 내용은 `lib/mock-data.ts`의 예시 데이터이고, 새로고침하면 입력한 내용이 초기화됩니다.

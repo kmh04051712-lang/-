@@ -4,14 +4,13 @@ import { Fragment, useState } from 'react'
 import { FilesHeader } from '@/components/files-header'
 import { Highlighted } from '@/components/highlighted'
 import { ScreenFrame } from '@/components/screen-frame'
+import { FolderProblem, useFreshNotebook } from '@/components/screens/files-list'
 import { Segmented } from '@/components/segmented'
-import { TimeLink } from '@/components/time-link'
-import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { TODAY, VOCAB, type VocabItem, type VocabState } from '@/lib/mock-data'
+import type { WordStatus } from '@/lib/domain/types'
 import type { ScreenProps } from '@/lib/screens'
 
-type Filter = 'all' | VocabState
+type Filter = 'all' | WordStatus
 
 const FILTERS: { value: Filter; label: string }[] = [
   { value: 'all', label: '전체' },
@@ -19,31 +18,14 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: 'known', label: '이미 앎' },
 ]
 
-const STATES: { value: VocabState; label: string }[] = [
-  { value: 'learning', label: '배우는 중' },
-  { value: 'known', label: '이미 앎' },
-]
-
 export function VocabList({ go }: ScreenProps) {
-  const [items, setItems] = useState<VocabItem[]>(VOCAB)
+  const { notebook, problem, close } = useFreshNotebook()
   const [filter, setFilter] = useState<Filter>('all')
-  const [open, setOpen] = useState<string[]>(['v3'])
+  const [open, setOpen] = useState<string[]>([])
 
-  const visible = items.filter((item) => filter === 'all' || item.state === filter)
-
-  const changeState = (id: string, state: VocabState) => {
-    setItems((current) =>
-      current.map((item) => {
-        if (item.id !== id) return item
-        const wasKnown = item.state === 'known'
-        return {
-          ...item,
-          state,
-          learnedAt: state === 'learning' && wasKnown ? TODAY : item.learnedAt,
-        }
-      }),
-    )
-  }
+  const words = notebook?.vocab.words ?? []
+  const visible = words.filter((word) => filter === 'all' || word.status === filter)
+  const materials = new Map(notebook?.materials.map(({ fileName, material }) => [fileName, material]))
 
   const toggle = (id: string) =>
     setOpen((current) => (current.includes(id) ? current.filter((value) => value !== id) : [...current, id]))
@@ -51,79 +33,77 @@ export function VocabList({ go }: ScreenProps) {
   return (
     <ScreenFrame srTitle="내 파일: 단어장">
       <FilesHeader active="vocab" go={go} />
+      {problem ? <FolderProblem problem={problem} onClose={close} /> : null}
       <Segmented label="단어 거르기" value={filter} options={FILTERS} onChange={setFilter} className="self-start" />
 
-      <div className="rounded-xl border bg-card px-3 py-2">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>표현</TableHead>
-              <TableHead>뜻</TableHead>
-              <TableHead>상태</TableHead>
-              <TableHead>배운 날</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {visible.map((item) => {
-              const expanded = open.includes(item.id)
-              return (
-                <Fragment key={item.id}>
-                  <TableRow onClick={() => toggle(item.id)} className="cursor-pointer hover:bg-accent">
-                    <TableCell>
-                      <button
-                        type="button"
-                        aria-expanded={expanded}
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          toggle(item.id)
-                        }}
-                        className="text-left text-xl font-bold"
-                      >
-                        {item.phrase}
-                      </button>
-                    </TableCell>
-                    <TableCell>{item.meaning}</TableCell>
-                    <TableCell onClick={(event) => event.stopPropagation()}>
-                      <Segmented
-                        label={`${item.phrase} ${item.meaning} 상태`}
-                        size="sm"
-                        value={item.state}
-                        options={STATES}
-                        onChange={(state) => changeState(item.id, state)}
-                      />
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap">{item.learnedAt}</TableCell>
-                  </TableRow>
-                  {expanded ? (
-                    <TableRow>
-                      <TableCell colSpan={4} className="bg-muted">
-                        <div className="flex flex-col gap-2 px-1 py-2">
-                          <p className="text-xl">
-                            <Highlighted sentence={item.sentence} highlights={item.highlights} />
-                          </p>
-                          <p className="text-base text-muted-foreground">{item.translation}</p>
-                          {item.source ? (
-                            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                              <span className="text-base">
-                                {item.source.title} <TimeLink time={item.source.time} />
-                              </span>
-                              <Button type="button" variant="outline" onClick={() => go('2-1')}>
-                                이야기 열기
-                              </Button>
-                            </div>
-                          ) : (
-                            <p className="text-base">원래 자료를 찾을 수 없어요. 문장과 해석은 여기 남아 있어요.</p>
-                          )}
-                        </div>
+      {visible.length === 0 ? (
+        <p className="rounded-xl border bg-card p-6">
+          {words.length === 0 ? '아직 단어장에 표현이 없어요.' : '여기에 맞는 표현이 없어요.'}
+        </p>
+      ) : (
+        <div className="rounded-xl border bg-card px-3 py-2">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>표현</TableHead>
+                <TableHead>뜻</TableHead>
+                <TableHead>상태</TableHead>
+                <TableHead>배운 날</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {visible.map((word) => {
+                const expanded = open.includes(word.wordId)
+                return (
+                  <Fragment key={word.wordId}>
+                    <TableRow onClick={() => toggle(word.wordId)} className="cursor-pointer hover:bg-accent">
+                      <TableCell>
+                        <button
+                          type="button"
+                          aria-expanded={expanded}
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            toggle(word.wordId)
+                          }}
+                          className="text-left text-xl font-bold"
+                        >
+                          {word.text}
+                        </button>
                       </TableCell>
+                      <TableCell>{word.meaning}</TableCell>
+                      {/* 상태 바꾸기는 스프린트 8에서 붙인다 (F2). */}
+                      <TableCell>{word.status === 'learning' ? '배우는 중' : '이미 앎'}</TableCell>
+                      <TableCell className="whitespace-nowrap">{word.learnedAt ?? '-'}</TableCell>
                     </TableRow>
-                  ) : null}
-                </Fragment>
-              )
-            })}
-          </TableBody>
-        </Table>
-      </div>
+                    {expanded ? (
+                      <TableRow>
+                        <TableCell colSpan={4} className="bg-muted">
+                          {word.sentences.map((sentence, index) => {
+                            const material = sentence.source && materials.get(sentence.source.file)
+                            return (
+                              <div key={index} className="flex flex-col gap-2 px-1 py-2">
+                                <p lang="en" className="text-xl">
+                                  <Highlighted sentence={sentence.text} highlights={sentence.parts} />
+                                </p>
+                                <p className="text-base text-muted-foreground">{sentence.ko}</p>
+                                <p className="text-base">
+                                  {material
+                                    ? [material.source.title, sentence.source?.time].filter(Boolean).join('  ')
+                                    : '원래 자료를 찾을 수 없어요. 문장과 해석은 여기 남아 있어요.'}
+                                </p>
+                              </div>
+                            )
+                          })}
+                        </TableCell>
+                      </TableRow>
+                    ) : null}
+                  </Fragment>
+                )
+              })}
+            </TableBody>
+          </Table>
+        </div>
+      )}
     </ScreenFrame>
   )
 }

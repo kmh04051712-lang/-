@@ -1,5 +1,5 @@
 // 폴더에 저장하는 JSON 파일의 형식. 기준은 docs/04-prd.md 9장이다.
-// "제안" 표시는 문서의 예시에 값이나 이름이 없어 여기서 붙인 것이다. 처음 저장하기 전에 확정한다.
+// D21 표시는 문서의 예시에 이름이나 값이 없어 여기서 정한 것이다.
 
 import type { MemeLevel } from '@/lib/meme-copy'
 
@@ -10,8 +10,9 @@ export type DateString = string
 /** "12:41". 원본 영상 기준 */
 export type TimeString = string
 
-export type Level = 'A2' | 'B1' | 'B2' | 'C1'
-/** 제안: 문서의 예시에는 phrasal만 있다. */
+export const LEVELS = ['A2', 'B1', 'B2', 'C1'] as const
+export type Level = (typeof LEVELS)[number]
+/** 단어, 구동사, 관용구 (D21) */
 export type ExpressionKind = 'word' | 'phrasal' | 'idiom'
 export type PickChoice = 'learn' | 'known'
 export type AnswerResult = 'correct' | 'form' | 'different'
@@ -29,7 +30,7 @@ export interface MaterialSource {
   kind: 'text' | 'video'
   title: string
   addedAt: DateString
-  /** 영상만. 제안: 이름 */
+  /** 영상만 (D21) */
   url?: string
 }
 
@@ -37,7 +38,7 @@ export interface MaterialPart extends Partial<TimeRange> {
   /** "1", "2-1" */
   no: string
   topic?: string
-  /** range: 내가 정한 구간. 제안: topic(주제 경계), sentence(긴 주제의 문장 끝) */
+  /** range: 내가 정한 구간. topic: 주제 경계, sentence: 긴 주제의 문장 끝 (D21) */
   splitBy?: 'range' | 'topic' | 'sentence'
   status: PartStatus
 }
@@ -59,7 +60,7 @@ export interface MaterialSentence {
   ko?: string
   /** 잘 들렸고 끊기지 않았는지. false면 표현을 뽑지 않는다 (X3). */
   clear: boolean
-  /** 영상만. 제안: 이름 */
+  /** 영상만 (D21) */
   time?: TimeString
 }
 
@@ -67,7 +68,7 @@ export interface MaterialExpression {
   /** 표현 번호가 붙기 전에 후보를 가리키는 임시 번호. "x12" */
   id: string
   part: string
-  /** "배우기"나 "이미 알아요"를 누를 때 붙는다. "figure-out-1" */
+  /** "배우기"나 "이미 알아요"를 누를 때 붙는다. 배우는 중인 표현을 다시 만났으면 뽑을 때 붙는다 (D22). "figure-out-1" */
   wordId?: string
   text: string
   kind: ExpressionKind
@@ -94,7 +95,7 @@ export interface PickBatch {
 export interface StoryAnswer {
   input: string
   result: AnswerResult
-  /** "차이 보기" 설명 (D5). 제안: 이름 */
+  /** "차이 보기" 설명 (D5, D21) */
   diffNote?: string
 }
 
@@ -133,7 +134,7 @@ export interface WordSentence {
   text: string
   ko: string
   seenAt: DateString
-  /** 자료 파일과 그 안의 위치. 제안: 이름과 모양 */
+  /** 자료 파일의 이름("2026-12-28_막차.json")과 그 안의 위치 (D21) */
   source?: { file: string; sentence: number; time?: TimeString }
   parts: string[]
   reason: string
@@ -146,7 +147,7 @@ export interface VocabWord {
   /** 뜻마다 하나. "figure-out-1" */
   wordId: string
   text: string
-  /** 제안: 예시에는 없고 9장의 표에만 있다. */
+  /** 표현의 종류 (D21) */
   kind?: ExpressionKind
   meaning: string
   status: WordStatus
@@ -159,7 +160,7 @@ export interface VocabWord {
   review?: { interval: ReviewInterval; due: DateString }
 }
 
-/** 제안: 파일을 감싸는 모양 */
+/** 바깥 모양은 D21 */
 export interface VocabFile {
   version: number
   words: VocabWord[]
@@ -175,7 +176,7 @@ export interface StudyRecord {
   hint: boolean
 }
 
-/** 제안: 파일을 감싸는 모양 */
+/** 바깥 모양은 D21 */
 export interface StudyLogFile {
   version: number
   records: StudyRecord[]
@@ -185,7 +186,7 @@ export interface StudyLogFile {
 
 export interface SettingsFile {
   version: number
-  /** 제안: level, model의 이름 */
+  /** level, model의 이름은 D21 */
   level: Level
   model: string
   /** 맹물, 순한맛, 매운맛 */

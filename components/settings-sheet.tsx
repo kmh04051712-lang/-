@@ -2,17 +2,20 @@
 
 import { useId, useState } from 'react'
 import { useMeme } from '@/components/meme-provider'
+import { folderErrorText, useNotebook } from '@/components/notebook-provider'
 import { RadioOption } from '@/components/radio-option'
+import { keyErrorText } from '@/components/screens/start-first'
 import { Segmented } from '@/components/segmented'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { RadioGroup } from '@/components/ui/radio-group'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
-import { FOLDER_NAME } from '@/lib/mock-data'
+import { MODELS } from '@/lib/ai/gemini'
+import { checkApiKey } from '@/lib/ai/key'
+import { LEVELS, type SettingsFile } from '@/lib/domain/types'
 import { MEME_LEVELS, type MemeLevel } from '@/lib/meme-copy'
 
-const LEVELS = ['A2', 'B1', 'B2', 'C1'].map((value) => ({ value, label: value }))
-const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash']
+const LEVEL_OPTIONS = LEVELS.map((value) => ({ value, label: value }))
 
 interface SettingsSheetProps {
   open: boolean
@@ -33,10 +36,44 @@ function Section({ id, title, children }: { id: string; title: string; children:
 export function SettingsSheet({ open, onOpenChange }: SettingsSheetProps) {
   const uid = useId()
   const { level: memeLevel, setLevel: setMemeLevel } = useMeme()
-  const [level, setLevel] = useState('B1')
-  const [model, setModel] = useState(MODELS[0])
+  const { opened, store, changeKey } = useNotebook()
+  const settings = opened?.notebook.settings
+  // 폴더 바꾸기와 밈 농도의 저장은 뒤 스프린트에서 붙인다 (S5, S6).
+  const [saveError, setSaveError] = useState<string | null>(null)
   const [editingKey, setEditingKey] = useState(false)
   const [keyText, setKeyText] = useState('')
+  const [keyError, setKeyError] = useState<string | null>(null)
+  const [checking, setChecking] = useState(false)
+
+  const save = async (change: Partial<SettingsFile>) => {
+    setSaveError(null)
+    try {
+      await store?.update(({ settings: now }) => (now ? { settings: { ...now, ...change } } : {}))
+    } catch (error) {
+      setSaveError(folderErrorText(error))
+    }
+  }
+
+  const stopEditingKey = () => {
+    setEditingKey(false)
+    setKeyText('')
+    setKeyError(null)
+  }
+
+  const confirmKey = async () => {
+    const key = keyText.trim()
+    setChecking(true)
+    setKeyError(null)
+    try {
+      await checkApiKey(key)
+      changeKey(key)
+      stopEditingKey()
+    } catch (error) {
+      setKeyError(keyErrorText(error))
+    } finally {
+      setChecking(false)
+    }
+  }
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -46,14 +83,20 @@ export function SettingsSheet({ open, onOpenChange }: SettingsSheetProps) {
         </SheetHeader>
         <div className="flex flex-1 flex-col gap-6 overflow-y-auto px-6 pb-8">
           <Section id={`${uid}-level`} title="내 수준">
-            <Segmented label="내 수준" value={level} options={LEVELS} onChange={setLevel} />
+            <Segmented
+              label="내 수준"
+              value={settings?.level ?? null}
+              options={LEVEL_OPTIONS}
+              onChange={(level) => void save({ level })}
+            />
+            {saveError ? <p role="alert">{saveError}</p> : null}
           </Section>
 
           <Section id={`${uid}-model`} title="AI 모델">
             <RadioGroup
               aria-labelledby={`${uid}-model`}
-              value={model}
-              onValueChange={(value) => setModel(String(value))}
+              value={settings?.model ?? ''}
+              onValueChange={(value) => void save({ model: String(value) })}
             >
               {MODELS.map((item) => (
                 <RadioOption key={item} value={item} label={item} />
@@ -75,9 +118,18 @@ export function SettingsSheet({ open, onOpenChange }: SettingsSheetProps) {
                   onChange={(event) => setKeyText(event.target.value)}
                   className="min-w-0 flex-1"
                 />
-                <Button type="button" variant="outline" onClick={() => setEditingKey(false)}>
-                  확인
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={!keyText.trim() || checking}
+                  onClick={() => void confirmKey()}
+                >
+                  {checking ? '확인하는 중' : '확인'}
                 </Button>
+                <Button type="button" variant="ghost" onClick={stopEditingKey}>
+                  취소
+                </Button>
+                {keyError ? <p role="alert">{keyError}</p> : null}
               </div>
             ) : (
               <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
@@ -93,7 +145,7 @@ export function SettingsSheet({ open, onOpenChange }: SettingsSheetProps) {
 
           <Section id={`${uid}-folder`} title="폴더">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-              <span className="text-base">{FOLDER_NAME}</span>
+              <span className="text-base">{opened?.folder.name}</span>
               <Button type="button" variant="outline">
                 바꾸기
               </Button>

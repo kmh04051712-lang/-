@@ -1,91 +1,125 @@
 'use client'
 
+import { useEffect } from 'react'
 import { Fish, progressFish, staticFish } from '@/components/fish'
 import { FilesHeader } from '@/components/files-header'
+import { useMaterial } from '@/components/material-provider'
 import { useMeme } from '@/components/meme-provider'
+import { useNotebook } from '@/components/notebook-provider'
 import { Notice } from '@/components/notice'
 import { ScreenFrame } from '@/components/screen-frame'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { BROKEN_FILE, FILE_ROWS, type FileRow } from '@/lib/mock-data'
-import type { ScreenId, ScreenProps } from '@/lib/screens'
+import { materialProgress } from '@/lib/domain/progress'
+import type { ScreenProps } from '@/lib/screens'
 
-function openTarget(row: FileRow): ScreenId {
-  return row.target === 'pick' ? '2-1' : '2-5'
+/** 탭을 열 때마다 폴더를 다시 읽는다. 다른 곳에서 고친 파일도 보이게 한다. */
+export function useFreshNotebook() {
+  const { opened, problem, refresh, close } = useNotebook()
+  useEffect(() => {
+    void refresh()
+  }, [refresh])
+  return { notebook: opened?.notebook, problem, close }
+}
+
+export function FolderProblem({ problem, onClose }: { problem: string; onClose: () => void }) {
+  return (
+    <Notice
+      fish={<Fish text={staticFish('x')} />}
+      actions={
+        <Button type="button" onClick={onClose}>
+          폴더 다시 고르기
+        </Button>
+      }
+    >
+      <p role="alert">{problem}</p>
+    </Notice>
+  )
 }
 
 export function FilesList({ go }: ScreenProps) {
   const { meme } = useMeme()
+  const { notebook, problem, close } = useFreshNotebook()
+  const { select } = useMaterial()
+  const materials = notebook?.materials ?? []
+  const broken = notebook?.broken ?? []
 
   return (
     <ScreenFrame srTitle="내 파일: 자료 목록">
       <FilesHeader active="files" go={go} />
+      {problem ? <FolderProblem problem={problem} onClose={close} /> : null}
 
-      <div className="rounded-xl border bg-card px-3 py-2">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>날짜</TableHead>
-              <TableHead>제목</TableHead>
-              <TableHead>종류</TableHead>
-              <TableHead>진행</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {FILE_ROWS.map((row) => (
-              <TableRow
-                key={`${row.date}-${row.title}`}
-                onClick={() => go(openTarget(row))}
-                className="cursor-pointer hover:bg-accent"
-              >
-                <TableCell className="whitespace-nowrap">{row.date}</TableCell>
-                <TableCell>
-                  <button
-                    type="button"
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      go(openTarget(row))
-                    }}
-                    className="text-left font-medium underline-offset-4 hover:underline"
-                  >
-                    {row.title}
-                  </button>
-                </TableCell>
-                <TableCell>{row.kind}</TableCell>
-                <TableCell>
-                  <span className="flex flex-wrap items-center gap-x-3">
-                    <Fish text={progressFish(row.progress.scales, row.progress.total, row.progress.eye)} />
-                    <span className="whitespace-nowrap">{row.progress.label}</span>
-                  </span>
-                </TableCell>
+      {materials.length > 0 ? (
+        <div className="rounded-xl border bg-card px-3 py-2">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>날짜</TableHead>
+                <TableHead>제목</TableHead>
+                <TableHead>종류</TableHead>
+                <TableHead>진행</TableHead>
               </TableRow>
+            </TableHeader>
+            <TableBody>
+              {materials.map(({ fileName, material }) => {
+                const progress = materialProgress(material)
+                const open = () => {
+                  select(fileName)
+                  go('2-1')
+                }
+                return (
+                  <TableRow key={fileName} onClick={open} className="cursor-pointer hover:bg-accent">
+                    <TableCell className="whitespace-nowrap">{material.source.addedAt}</TableCell>
+                    <TableCell>
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          open()
+                        }}
+                        className="text-left font-medium underline-offset-4 hover:underline"
+                      >
+                        {material.source.title}
+                      </button>
+                    </TableCell>
+                    <TableCell>{material.source.kind === 'video' ? '영상' : '글'}</TableCell>
+                    <TableCell>
+                      <span className="flex flex-wrap items-center gap-x-3">
+                        <Fish text={progressFish(progress.done, progress.total, progress.finished ? '^' : 'o')} />
+                        <span className="whitespace-nowrap">{progress.label}</span>
+                      </span>
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
+            </TableBody>
+          </Table>
+        </div>
+      ) : problem ? null : (
+        <Notice
+          fish={<Fish text="><o>" />}
+          meme={meme('emptyTank')}
+          actions={
+            <Button type="button" onClick={() => go('1-1')}>
+              첫 자료 넣기
+            </Button>
+          }
+        >
+          아직 넣은 자료가 없어요.
+        </Notice>
+      )}
+
+      {broken.length > 0 ? (
+        <Notice fish={<Fish text={staticFish('x')} />} meme={meme('brokenFile')}>
+          <ul className="flex flex-col gap-2">
+            {broken.map(({ path, reason }) => (
+              <li key={path} className="break-words">
+                {path}. {reason} 파일은 건드리지 않았어요.
+              </li>
             ))}
-          </TableBody>
-        </Table>
-      </div>
-
-      <Notice fish={<Fish text={staticFish('x')} />} meme={meme('brokenFile')}>
-        {BROKEN_FILE.name}. {BROKEN_FILE.message}
-      </Notice>
-    </ScreenFrame>
-  )
-}
-
-export function FilesEmpty({ go }: ScreenProps) {
-  const { meme } = useMeme()
-
-  return (
-    <ScreenFrame srTitle="내 파일: 자료가 없을 때">
-      <FilesHeader active="files" go={go} showNew={false} />
-      <Notice
-        fish={<Fish text="><o>" />}
-        meme={meme('emptyTank')}
-        actions={
-          <Button type="button" onClick={() => go('1-1')}>
-            첫 자료 넣기
-          </Button>
-        }
-      />
+          </ul>
+        </Notice>
+      ) : null}
     </ScreenFrame>
   )
 }

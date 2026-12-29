@@ -1,11 +1,12 @@
 'use client'
 
 import { useCallback, useState, type ReactElement } from 'react'
+import { useNotebook, type StartKind } from '@/components/notebook-provider'
 import { SettingsSheet } from '@/components/settings-sheet'
 import { TopBar } from '@/components/top-bar'
 import { CutCases } from '@/components/screens/cut-cases'
 import { CutEnd } from '@/components/screens/cut-end'
-import { FilesEmpty, FilesList } from '@/components/screens/files-list'
+import { FilesList } from '@/components/screens/files-list'
 import { IntakeText } from '@/components/screens/intake-text'
 import { IntakeVideo } from '@/components/screens/intake-video'
 import { Reading } from '@/components/screens/reading'
@@ -39,7 +40,6 @@ const SCREENS: Record<ScreenId, (props: ScreenProps) => ReactElement> = {
   '2-6': StoryEmpty,
   '2-6a': AllKnown,
   '3-1': FilesList,
-  '3-1e': FilesEmpty,
   '3-2': VocabList,
   '4-1': ReviewStart,
   '4-2': ReviewStory,
@@ -48,25 +48,34 @@ const SCREENS: Record<ScreenId, (props: ScreenProps) => ReactElement> = {
   '4-5': ReviewResume,
 }
 
+/** 폴더를 열기 전에는 시작 화면만 보인다. */
+function startScreen(start: StartKind, wanted: ScreenId): ScreenId | null {
+  if (start === 'checking') return null
+  if (start === 'unsupported') return '0-3'
+  return start === 'first' || wanted === '0-1' ? '0-1' : '0-2'
+}
+
 export function AppShell() {
-  const [screen, setScreen] = useState<ScreenId>('1-1')
+  const { start, opened } = useNotebook()
+  const [wanted, setWanted] = useState<ScreenId>('1-1')
   const [settingsOpen, setSettingsOpen] = useState(false)
 
   const go = useCallback((next: ScreenId) => {
     setSettingsOpen(false)
-    setScreen(next)
+    setWanted(next)
     window.scrollTo({ top: 0 })
   }, [])
 
   const openSettings = useCallback(() => setSettingsOpen(true), [])
 
-  const Screen = SCREENS[screen]
+  const screen = opened ? wanted : startScreen(start, wanted)
+  const Screen = screen ? SCREENS[screen] : null
 
   return (
     <div className="min-h-screen bg-background">
-      <TopBar screen={screen} go={go} openSettings={openSettings} />
-      <Screen go={go} openSettings={openSettings} />
-      <SettingsSheet open={settingsOpen} onOpenChange={setSettingsOpen} />
+      <TopBar screen={screen ?? '0-2'} go={go} openSettings={openSettings} />
+      {Screen ? <Screen go={go} openSettings={openSettings} /> : null}
+      <SettingsSheet key={opened?.folder.name} open={settingsOpen} onOpenChange={setSettingsOpen} />
     </div>
   )
 }

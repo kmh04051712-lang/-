@@ -1,27 +1,23 @@
+import { locateParts } from '@/lib/domain/match'
+
 interface HighlightedProps {
   sentence: string
+  /** 문장에 나온 순서대로의 조각 */
   highlights: string[]
 }
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
-
 export function Highlighted({ sentence, highlights }: HighlightedProps) {
-  const pattern = new RegExp(`\\b(${highlights.map(escapeRegExp).join('|')})\\b`, 'g')
-  const parts = sentence.split(pattern)
+  const ranges = locateParts(sentence, highlights) ?? []
 
   return (
     <>
-      {parts.map((part, index) =>
-        index % 2 === 1 ? (
-          <strong key={index} className="font-bold">
-            {part}
-          </strong>
-        ) : (
-          <span key={index}>{part}</span>
-        ),
-      )}
+      {ranges.map(({ start, end }, index) => (
+        <span key={start}>
+          {sentence.slice(ranges[index - 1]?.end ?? 0, start)}
+          <strong className="font-bold">{sentence.slice(start, end)}</strong>
+        </span>
+      ))}
+      {sentence.slice(ranges.at(-1)?.end ?? 0)}
     </>
   )
 }

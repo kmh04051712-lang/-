@@ -1,5 +1,3 @@
-export const TODAY = '2026-12-29'
-export const FOLDER_NAME = '문서/표현노트'
 export const STORY_TITLE = '막차를 놓친 날'
 
 export const STORY_TEXT = `We missed the last train, and nobody had a car. "Don't worry," she said. "We'll figure something out." Ten minutes later, she had found us a ride. It turned out her cousin lived nearby. We ended up laughing about it the whole way home.`
@@ -307,92 +305,6 @@ export const READING_PARTS: PartCardData[] = [
     saved: '문장은 저장됨',
   },
   { id: 'p2-2', title: '부분 2-2', waiting: true },
-]
-
-export interface FileRow {
-  date: string
-  title: string
-  kind: '영상' | '글'
-  progress: { scales: number; total: number; eye: 'o' | '^'; label: string }
-  target: 'pick' | 'done'
-}
-
-export const FILE_ROWS: FileRow[] = [
-  {
-    date: '2026-12-29',
-    title: '카페 인터뷰',
-    kind: '영상',
-    progress: { scales: 4, total: 10, eye: 'o', label: '4/10 고름' },
-    target: 'pick',
-  },
-  {
-    date: '2026-12-28',
-    title: '막차를 놓친 날',
-    kind: '영상',
-    progress: { scales: 3, total: 3, eye: '^', label: '부분 1/3 끝' },
-    target: 'pick',
-  },
-  {
-    date: '2026-12-28',
-    title: '옆집 고양이 일기',
-    kind: '글',
-    progress: { scales: 3, total: 3, eye: '^', label: '끝' },
-    target: 'done',
-  },
-]
-
-export const BROKEN_FILE = {
-  name: '2026-12-27_출근길 대화.json',
-  message: 'JSON 형식이 깨져서 읽을 수 없어요. 파일은 건드리지 않았어요.',
-}
-
-export type VocabState = 'learning' | 'known'
-
-export interface VocabItem {
-  id: string
-  phrase: string
-  meaning: string
-  state: VocabState
-  learnedAt: string
-  sentence: string
-  highlights: string[]
-  translation: string
-  source?: { title: string; time: string }
-}
-
-export const VOCAB: VocabItem[] = [
-  {
-    id: 'v1',
-    phrase: 'figure out',
-    meaning: '방법을 찾아내다',
-    state: 'learning',
-    learnedAt: '2026-12-28',
-    sentence: "We'll figure something out.",
-    highlights: ['figure', 'out'],
-    translation: '어떻게든 방법을 찾을 거야.',
-    source: { title: '막차를 놓친 날', time: '4:05' },
-  },
-  {
-    id: 'v2',
-    phrase: 'figure out',
-    meaning: '이해하다',
-    state: 'known',
-    learnedAt: '-',
-    sentence: 'I finally figured out what he meant.',
-    highlights: ['figured out'],
-    translation: '그가 한 말이 무슨 뜻인지 마침내 이해했다.',
-  },
-  {
-    id: 'v3',
-    phrase: 'end up',
-    meaning: '결국 ~하게 되다',
-    state: 'learning',
-    learnedAt: '2026-12-28',
-    sentence: 'We ended up laughing about it the whole way home.',
-    highlights: ['ended up'],
-    translation: '우리는 결국 집에 가는 내내 그 일로 웃었다.',
-    source: { title: '막차를 놓친 날', time: '4:20' },
-  },
 ]
 
 export const SAMPLE_VIDEO_URL = 'https://www.youtube.com/watch?v=abc123xyz00'

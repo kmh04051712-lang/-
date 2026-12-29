@@ -5,7 +5,8 @@ import { cn } from '@/lib/utils'
 
 interface SegmentedProps<T extends string> {
   label: string
-  value: T
+  /** 아직 고르지 않았으면 null */
+  value: T | null
   options: { value: T; label: string }[]
   onChange: (value: T) => void
   size?: 'default' | 'sm'
