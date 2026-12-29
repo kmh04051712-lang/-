@@ -27,6 +27,10 @@ export interface Split {
 
 export const readRange = ({ from, to }: ReadRange): ReadRange => ({ from: Math.max(0, from - MARGIN), to: to + MARGIN })
 
+/** 문장의 끝을 낱말 수로 어림한다. 받아쓰기에는 시작 시간만 있다 (D24). */
+export const spokenEnd = ({ text, time }: { text: string; time: number }): number =>
+  time + Math.max(1, Math.round(text.split(/\s+/).length / WORDS_PER_SECOND))
+
 interface Span {
   items: { index: number; time: number }[]
   start: number
@@ -47,8 +51,7 @@ function toSpans(sentences: DialogueSentence[], read: ReadRange): Span[] {
   }
   spans.forEach((span, order) => {
     const last = span.items[span.items.length - 1]
-    const words = sentences[last.index].text.split(/\s+/).length
-    const spoken = last.time + Math.max(1, Math.round(words / WORDS_PER_SECOND))
+    const spoken = spokenEnd({ time: last.time, text: sentences[last.index].text })
     const next = spans[order + 1]?.start ?? read.to
     span.end = Math.max(last.time + 1, Math.min(spoken, next))
     if (order === 0) span.startKnown = read.from === 0 || span.start >= read.from + SILENCE

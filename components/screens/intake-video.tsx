@@ -7,18 +7,22 @@ import { LinkField } from '@/components/link-field'
 import { useMaterial, type Finished } from '@/components/material-provider'
 import { PickButton } from '@/components/pick-button'
 import { PrivacyNote } from '@/components/privacy-note'
+import { useNotebook } from '@/components/notebook-provider'
+import { ResumeLatest } from '@/components/resume-notice'
 import { ScreenFrame } from '@/components/screen-frame'
 import { Reading } from '@/components/screens/reading'
 import { Input } from '@/components/ui/input'
 import { Slider } from '@/components/ui/slider'
 import { parseSpokenTime } from '@/lib/domain/transcript'
-import { MAX_VIDEO_SECONDS, readVideoForm } from '@/lib/domain/video'
+import { MAX_PART_SECONDS, MAX_VIDEO_SECONDS, readVideoForm } from '@/lib/domain/video'
+import { findMaterial } from '@/lib/files/intake'
 import type { ScreenProps } from '@/lib/screens'
 import { formatTime } from '@/lib/time'
 
 export function IntakeVideo({ go, openSettings }: ScreenProps) {
   const id = useId()
-  const { video, setVideo, job, running, start, extractAgain, dismiss } = useMaterial()
+  const { video, setVideo, job, running, select, start, extractAgain, dismiss } = useMaterial()
+  const { opened } = useNotebook()
   const shown = useRef(true)
   useEffect(() => {
     shown.current = true
@@ -35,13 +39,21 @@ export function IntakeVideo({ go, openSettings }: ScreenProps) {
   }
 
   const request = job?.request
-  if (job && request?.kind === 'video') {
+  const working = opened && job ? findMaterial(opened.notebook, job.fileName) : undefined
+  const resumed = working?.source.kind === 'video' && request?.kind !== 'include'
+  if (job && (request?.kind === 'video' || resumed)) {
     return (
       <Reading
         job={job}
-        input={request.input}
+        input={request?.kind === 'video' ? request.input : null}
         openSettings={openSettings}
-        onRetry={() => void follow(start(request))}
+        onRetry={() => {
+          if (request?.kind === 'video') void follow(start(request))
+        }}
+        onStudy={(fileName) => {
+          select(fileName)
+          go('2-1')
+        }}
         onExtract={(fileName) => void follow(extractAgain(fileName))}
         onEdit={dismiss}
         onOther={() => {
@@ -83,6 +95,7 @@ export function IntakeVideo({ go, openSettings }: ScreenProps) {
   return (
     <ScreenFrame srTitle="넣기: 영상">
       <IntakeTabs active="video" go={go} />
+      <ResumeLatest go={go} />
       <LinkField value={video.link} onChange={(link) => setVideo({ link })} />
       <p role="status" className="text-base empty:hidden">
         {linkProblem}
@@ -124,6 +137,9 @@ export function IntakeVideo({ go, openSettings }: ScreenProps) {
         ) : null}
       </section>
 
+      {ordered && to - from > MAX_PART_SECONDS && to - from <= MAX_VIDEO_SECONDS ? (
+        <p className="text-base">10분이 넘어서 이야기가 바뀌는 곳에서 나눠 드려요. 첫 부분이 끝나면 바로 공부할 수 있어요.</p>
+      ) : null}
       <p className="text-base text-muted-foreground">끊긴 대화를 찾으려고 앞뒤 1분씩 더 읽어요.</p>
 
       {running && job ? <JobRunning job={job} /> : null}

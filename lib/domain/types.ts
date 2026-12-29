@@ -34,6 +34,13 @@ export interface MaterialSource {
   url?: string
 }
 
+/** 앞 부분을 읽을 때 함께 받아쓴, 이 부분의 첫 문장들 (D25) */
+export interface CarriedSentence {
+  text: string
+  time: TimeString
+  clear: boolean
+}
+
 export interface MaterialPart extends Partial<TimeRange> {
   /** "1", "2-1" */
   no: string
@@ -41,6 +48,10 @@ export interface MaterialPart extends Partial<TimeRange> {
   /** range: 내가 정한 구간. topic: 주제 경계, sentence: 긴 주제의 문장 끝 (D21) */
   splitBy?: 'range' | 'topic' | 'sentence'
   status: PartStatus
+  /** 아직 읽지 않은 부분만. 이음매에서 문장이 빠지거나 겹치지 않게 맞추는 데 쓴다 (D25). */
+  carried?: CarriedSentence[]
+  /** 구글이 저작권을 이유로 막은 횟수. 받아쓰고 나면 없다 (D26). */
+  copyrightBlocks?: number
 }
 
 export interface DialogueCut {
@@ -55,6 +66,8 @@ export interface DialogueCut {
 
 export interface MaterialSentence {
   id: number
+  /** MaterialPart.no. 부분이 하나면 없다 (D25). */
+  part?: string
   text: string
   /** 해석은 표현을 뽑을 때 생기므로 그전에는 없다 (I4, X1). */
   ko?: string

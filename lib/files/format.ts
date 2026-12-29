@@ -79,6 +79,8 @@ const material = shape({
       topic: maybe(text),
       splitBy: maybe(oneOf('range', 'topic', 'sentence')),
       status: oneOf('waiting', 'transcribed', 'done', 'failed'),
+      carried: maybe(list(shape({ text, time: text, clear: flag }))),
+      copyrightBlocks: maybe(whole),
     }),
   ),
   cuts: maybe(
@@ -94,7 +96,17 @@ const material = shape({
       }),
     ),
   ),
-  sentences: list(shape({ id: whole, text, ko: maybe(text), clear: flag, skip: maybe(oneOf('outside', 'cut')), time: maybe(text) })),
+  sentences: list(
+    shape({
+      id: whole,
+      part: maybe(text),
+      text,
+      ko: maybe(text),
+      clear: flag,
+      skip: maybe(oneOf('outside', 'cut')),
+      time: maybe(text),
+    }),
+  ),
   expressions: list(
     shape({
       id: text,

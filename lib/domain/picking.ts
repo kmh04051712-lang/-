@@ -58,6 +58,10 @@ export function addBatch(material: MaterialFile, part: string): MaterialFile {
 /** 퀴즈에 쓰는 문장. 구간 밖과 끊긴 대화는 뺀다 (V4). */
 export const quizSentences = ({ sentences }: MaterialFile): MaterialSentence[] => sentences.filter(({ skip }) => !skip)
 
+/** 한 부분의 문장. 부분이 하나인 자료의 문장에는 부분 번호가 없다. */
+export const partSentences = ({ sentences, parts }: MaterialFile, no: string): MaterialSentence[] =>
+  sentences.filter(({ part }) => (part ?? parts[0].no) === no)
+
 const withTranslations = (sentences: MaterialSentence[], translations: Map<number, string>) =>
   sentences.map((sentence) => {
     const ko = translations.get(sentence.id)
@@ -107,9 +111,11 @@ export function addMoreExpressions(material: MaterialFile, part: string, { trans
   )
 }
 
-/** 멈춘 묶음이 있으면 그것, 없으면 마지막 묶음 */
-export const currentBatch = ({ batches }: MaterialFile): PickBatch | undefined =>
-  batches.find(({ items, choices }) => items.some((id) => !(id in choices))) ?? batches.at(-1)
+/** 멈춘 묶음이 있으면 그것, 없으면 마지막 묶음. 부분 번호를 주면 그 부분만 본다. */
+export function currentBatch({ batches }: MaterialFile, no?: string): PickBatch | undefined {
+  const mine = no === undefined ? batches : batches.filter(({ part }) => part === no)
+  return mine.find(({ items, choices }) => items.some((id) => !(id in choices))) ?? mine.at(-1)
+}
 
 /** 배우는 중인 표현을 이 자료에서 다시 만난 것 */
 export function metExpressions({ expressions, batches }: MaterialFile): MaterialExpression[] {

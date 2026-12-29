@@ -2,11 +2,13 @@
 
 import type { ReactNode } from 'react'
 import { CUT_NONE_FISH, Fish, FishBubbles, staticFish } from '@/components/fish'
-import { useMaterial, type Job, type JobError } from '@/components/material-provider'
+import { isGivenUp, useMaterial, type Job, type JobError } from '@/components/material-provider'
 import { useMeme } from '@/components/meme-provider'
+import { useNotebook } from '@/components/notebook-provider'
 import { Notice } from '@/components/notice'
 import { Button } from '@/components/ui/button'
 import { quotaResetHour } from '@/lib/domain/dates'
+import { findMaterial } from '@/lib/files/intake'
 import type { MemeKey } from '@/lib/meme-copy'
 import { formatTime } from '@/lib/time'
 
@@ -19,7 +21,8 @@ interface ErrorCopy {
 
 const TRY_AGAIN = '아래 버튼으로 다시 해 주세요.'
 
-function errorCopy({ kind, message }: JobError): ErrorCopy {
+function errorCopy(error: JobError): ErrorCopy {
+  const { kind, message, copyright } = error
   const fish = staticFish('x')
   switch (kind) {
     case 'busy':
@@ -59,6 +62,21 @@ function errorCopy({ kind, message }: JobError): ErrorCopy {
           { label: '다른 자료 넣기', to: 'other' },
         ],
       }
+    case 'copyright': {
+      const what = copyright?.part ? '이 부분' : '이 영상'
+      const rest = copyright?.part ? ' 다른 부분은 그대로 공부할 수 있어요.' : ''
+      return {
+        fish,
+        meme: 'rejected',
+        text: isGivenUp(error)
+          ? `영상 저작권으로 인하여 ${what}은 추출할 수 없습니다.${rest}`
+          : `구글이 저작권을 이유로 ${what}을 막았어요. 다시 하면 될 때도 있어요.${rest}`,
+        actions: [
+          { label: '구간 바꾸기', to: 'edit' },
+          { label: '다른 자료 넣기', to: 'other' },
+        ],
+      }
+    }
     case 'blocked':
       return {
         fish,
@@ -88,6 +106,8 @@ function errorCopy({ kind, message }: JobError): ErrorCopy {
       return { fish, text: `답이 중간에 잘려서 쓰지 않았어요. ${TRY_AGAIN}` }
     case 'format':
       return { fish, text: `답이 약속한 형식이 아니라서 쓰지 않았어요. ${TRY_AGAIN} (${message})` }
+    case 'unfinished':
+      return { fish, text: '이 부분은 받아쓰지 못했어요. 다른 부분은 그대로 공부할 수 있어요.' }
     case 'folder':
       return { fish, text: message }
     default:
@@ -99,6 +119,10 @@ function errorCopy({ kind, message }: JobError): ErrorCopy {
 export function JobRunning({ job }: { job: Job }) {
   const { meme } = useMeme()
   const { cancel } = useMaterial()
+  // 부분이 여럿인 영상만 번호를 말한다.
+  const { opened } = useNotebook()
+  const material = opened ? findMaterial(opened.notebook, job.fileName) : undefined
+  const long = job.part !== null && (material?.parts.length ?? 0) > 1
   return (
     <div role="status">
       <Notice
@@ -112,11 +136,13 @@ export function JobRunning({ job }: { job: Job }) {
       >
         {job.retry > 0
           ? `요청이 잠시 몰려서 기다리고 있어요. 다시 시도 ${job.retry}/2`
-          : job.fileName
-            ? '표현을 고르는 중이에요. 문장은 폴더에 저장했어요.'
-            : job.request?.kind === 'video'
-              ? `영상을 읽는 중이에요. ${formatTime(job.request.input.from)} ~ ${formatTime(job.request.input.to)}`
-              : '문장을 폴더에 저장하는 중이에요.'}
+          : long
+            ? `부분 ${job.part}: ${job.reading ? '영상을 읽는 중이에요.' : '표현을 고르는 중이에요.'} 끝난 부분은 먼저 공부할 수 있어요.`
+            : job.fileName
+              ? '표현을 고르는 중이에요. 문장은 폴더에 저장했어요.'
+              : job.request?.kind === 'video'
+                ? `영상을 읽는 중이에요. ${formatTime(job.request.input.from)} ~ ${formatTime(job.request.input.to)}`
+                : '문장을 폴더에 저장하는 중이에요.'}
       </Notice>
     </div>
   )
@@ -131,24 +157,27 @@ interface JobFailedProps {
   onEdit?: () => void
   /** 받아쓰기부터 다시 한다. 문장이 저장됐으면 없다. */
   onRetry?: () => void
+  /** 다른 일을 하는 중이면 다시 시도를 잠근다. */
+  disabled?: boolean
 }
 
 /** 실패한 이유와 다음에 누를 것 (PRD 7장) */
-export function JobFailed({ error, openSettings, onOther, onEdit, onRetry }: JobFailedProps) {
+export function JobFailed({ error, openSettings, onOther, onEdit, onRetry, disabled }: JobFailedProps) {
   const { meme } = useMeme()
   const copy = errorCopy(error)
   const go = { settings: openSettings, other: onOther, edit: onEdit }
   const actions = copy.actions?.filter(({ to }) => go[to]) ?? []
+  const retry = isGivenUp(error) ? undefined : onRetry
   return (
     <div role="alert">
       <Notice
         fish={<Fish text={copy.fish} />}
         meme={copy.meme ? meme(copy.meme) : null}
         actions={
-          actions.length > 0 || onRetry ? (
+          actions.length > 0 || retry ? (
             <>
-              {onRetry ? (
-                <Button type="button" onClick={onRetry}>
+              {retry ? (
+                <Button type="button" disabled={disabled} onClick={retry}>
                   다시 시도
                 </Button>
               ) : null}

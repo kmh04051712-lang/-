@@ -1,5 +1,6 @@
 import { formatTime } from '@/lib/time'
-import { readRange, splitAtEdges, type DialogueSentence } from '@/lib/domain/cuts'
+import { readRange, type DialogueSentence } from '@/lib/domain/cuts'
+import { addTranscript, isWholeSentence, MAX_PART_SECONDS } from '@/lib/domain/parts'
 import {
   allSentences,
   countOddTimes,
@@ -14,8 +15,7 @@ import { parseVideoId, videoUrl } from '@/lib/domain/youtube'
 
 /** 한 번에 넣을 수 있는 길이 (I2) */
 export const MAX_VIDEO_SECONDS = 60 * 60
-/** 한 부분의 길이. 스프린트 6에서 긴 영상을 나누기 전까지는 여기까지만 받는다. */
-export const MAX_PART_SECONDS = 10 * 60
+export { isWholeSentence, MAX_PART_SECONDS }
 
 export interface VideoInput extends ReadRange {
   videoId: string
@@ -30,7 +30,6 @@ export function readVideoForm(link: string, start: string, end: string): VideoFo
   if (from === null || to === null) return range('시간은 3:00처럼 분:초로 적어 주세요.')
   if (to <= from) return range('끝이 시작보다 늦어야 해요.')
   if (to - from > MAX_VIDEO_SECONDS) return range('한 번에 60분까지예요.')
-  if (to - from > MAX_PART_SECONDS) return range('10분이 넘는 영상은 아직 준비 중이에요. 10분 이하로 정해 주세요.')
   if (!link.trim()) return { ok: false, at: 'link', reason: null }
   const videoId = parseVideoId(link)
   if (!videoId) return { ok: false, at: 'link', reason: '유튜브 영상 링크가 아니에요. 주소를 확인해 주세요.' }
@@ -71,51 +70,53 @@ export function skipsTooMuch(times: number[]): boolean {
   return times.length > 1 && empty > (times[times.length - 1] - times[0]) / 3
 }
 
-/** 문장 하나가 온전한지. AI가 경계에서 잘린 문장도 잘 들렸다고 답할 때가 있어 코드로 한 번 더 본다 (X3). */
-export const isWholeSentence = (text: string): boolean =>
-  !/^["'“‘(]*[a-z]/.test(text) && ENDS.test(text.trim())
+/**
+ * 받아쓴 것을 원본 영상 기준의 시간(초)이 붙은 문장으로 바꾼다. read는 실제로 읽은 구간이다.
+ * 시간의 절반 넘게 구간 밖이면 다른 내용을 지어낸 것일 수 있어 null을 돌려준다.
+ */
+export function heardSentences(transcript: Transcript, read: ReadRange): DialogueSentence[] | null {
+  const base = detectTimeBase(allSentences(transcript).map(({ time }) => time), read) ?? 'original'
+  const sentences = joinFragments(transcript).map((sentence) => ({
+    ...sentence,
+    time: Math.floor(toVideoTime(sentence.time, base, read)),
+  }))
+  const { outside } = countOddTimes(sentences.map(({ time }) => time), read)
+  return outside > sentences.length / 2 ? null : sentences
+}
+
+/** 첫 부분을 읽을 구간. 10분이 넘으면 뒤는 나중에 읽는다. */
+export const firstReadRange = (range: ReadRange): ReadRange =>
+  range.to - range.from <= MAX_PART_SECONDS
+    ? readRange(range)
+    : { from: readRange(range).from, to: range.from + MAX_PART_SECONDS + 60 }
 
 /**
- * 받아쓴 것을 자료로 바꾼다. 시간은 원본 영상 기준이다. transcript는 readRange만큼 읽은 것이다.
+ * 첫 부분을 받아쓴 것을 새 자료로 바꾼다. transcript는 firstReadRange만큼 읽은 것이다.
  * 구간 밖과 끊긴 대화의 문장은 표시만 해 두고 남긴다. 그래야 다시 받아쓰지 않고 포함할 수 있다 (V6).
- * 시간의 절반 넘게 구간 밖이면 다른 내용을 지어낸 것일 수 있어 null을 돌려준다.
  */
 export function videoMaterial(
   { videoId, ...range }: VideoInput,
   transcript: Transcript,
   addedAt: DateString,
 ): MaterialFile | null {
-  const read = readRange(range)
-  const base = detectTimeBase(allSentences(transcript).map(({ time }) => time), read) ?? 'original'
-  const sentences = joinFragments(transcript)
-  const times = sentences.map(({ time }) => Math.floor(toVideoTime(time, base, read)))
-  if (countOddTimes(times, read).outside > sentences.length / 2) return null
-
-  const { skips, cuts } = splitAtEdges(
-    sentences.map((sentence, index) => ({ ...sentence, time: times[index] })),
-    range,
-    read,
+  const heard = heardSentences(transcript, firstReadRange(range))
+  if (!heard) return null
+  const from = formatTime(range.from)
+  const material = addTranscript(
+    {
+      version: FILE_VERSION,
+      source: { kind: 'video', title: '', addedAt, url: videoUrl(videoId) },
+      range: { from, to: formatTime(range.to) },
+      parts: [{ no: '1', from, status: 'waiting' }],
+      sentences: [],
+      expressions: [],
+      batches: [],
+      stories: [],
+    },
+    '1',
+    heard,
   )
-  const { topic } = sentences[Math.max(0, skips.indexOf(null))]
-  const span = { from: formatTime(range.from), to: formatTime(range.to) }
-  return {
-    version: FILE_VERSION,
-    source: { kind: 'video', title: topic, addedAt, url: videoUrl(videoId) },
-    range: span,
-    read: { from: formatTime(read.from), to: formatTime(read.to) },
-    parts: [{ no: '1', ...span, topic, splitBy: 'range', status: 'transcribed' }],
-    cuts,
-    sentences: sentences.map(({ id, text, clear }, index) => ({
-      id,
-      text,
-      clear: clear && isWholeSentence(text),
-      ...(skips[index] ? { skip: skips[index] } : {}),
-      time: formatTime(times[index]),
-    })),
-    expressions: [],
-    batches: [],
-    stories: [],
-  }
+  return { ...material, source: { ...material.source, title: material.parts[0].topic ?? '' } }
 }
 
 /** 유튜브의 그 장면을 여는 주소. 파일을 고쳐 다른 주소가 들어 있어도 유튜브로만 간다. */

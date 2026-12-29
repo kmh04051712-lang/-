@@ -23,8 +23,6 @@ describe('readVideoForm', () => {
     ['https://example.com/watch?v=jNQXAC9IVRw', '0:00', '10:00', 'link', '유튜브'],
     [LINK, '5:00', '3:00', 'range', '늦어야'],
     [LINK, '3:00', '3:00', 'range', '늦어야'],
-    [LINK, '0:00', '10:01', 'range', '준비 중'],
-    [LINK, '0:00', '60:00', 'range', '준비 중'],
     [LINK, '0:00', '60:01', 'range', '60분까지'],
     [LINK, '3', '10:00', 'range', '분:초'],
   ])('%s %s~%s은 잠근다', (link, start, end, at, reason) => {

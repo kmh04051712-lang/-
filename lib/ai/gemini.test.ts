@@ -83,7 +83,7 @@ describe('askGemini', () => {
 
   it('받는 도중의 오류도 구분한다', async () => {
     const error = { event_type: 'error', error: { code: 'recitation', message: 'm' } }
-    await expect(ask(async () => stream([delta('{'), error]))).rejects.toMatchObject({ kind: 'blocked' })
+    await expect(ask(async () => stream([delta('{'), error]))).rejects.toMatchObject({ kind: 'copyright' })
   })
 
   it('인터넷이 끊기면 offline, 취소하면 AbortError', async () => {
@@ -100,6 +100,19 @@ describe('askGemini', () => {
       return stream([delta('ok'), completed()])
     }
     await expect(ask(late, { signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' })
+  })
+
+  it('답도 오류도 없이 멈추면 끊고 다시 한다', async () => {
+    let calls = 0
+    const silent = (_url: unknown, init?: RequestInit) => {
+      calls += 1
+      if (calls > 1) return Promise.resolve(stream([delta('ok'), completed()]))
+      return new Promise<Response>((_resolve, reject) =>
+        init?.signal?.addEventListener('abort', () => reject(new DOMException('x', 'AbortError'))),
+      )
+    }
+    await expect(ask(silent as never, { stallAfter: 20, retryDelays: [1] })).resolves.toMatchObject({ text: 'ok' })
+    expect(calls).toBe(2)
   })
 
   it('다시 하려고 기다리는 중에도 취소된다', async () => {

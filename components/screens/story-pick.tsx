@@ -8,11 +8,14 @@ import { useMeme } from '@/components/meme-provider'
 import { Notice } from '@/components/notice'
 import { CutList } from '@/components/cut-list'
 import { sentenceCounts } from '@/components/part-card'
+import { PartTabs } from '@/components/part-tabs'
+import { ResumeNotice } from '@/components/resume-notice'
 import { ScreenFrame } from '@/components/screen-frame'
 import { Segmented } from '@/components/segmented'
 import { TimeLink } from '@/components/time-link'
 import { Button } from '@/components/ui/button'
-import { currentBatch, metExpressions, remainingItems } from '@/lib/domain/picking'
+import { hasUnfinished, MAX_COPYRIGHT_BLOCKS } from '@/lib/domain/parts'
+import { currentBatch, metExpressions, partSentences, remainingItems } from '@/lib/domain/picking'
 import type { ExpressionKind, MaterialExpression, MaterialFile, MaterialSentence, PickChoice } from '@/lib/domain/types'
 import { sceneUrl } from '@/lib/domain/video'
 import type { ScreenProps } from '@/lib/screens'
@@ -41,14 +44,14 @@ function FooterLine({ text }: { text: string }) {
 /** 고를 것이 없을 때의 안내. 다음에 누를 것이 늘 있다. */
 function NothingToPick({ material, go, openSettings }: ScreenProps & { material: MaterialFile | undefined }) {
   const { meme } = useMeme()
-  const { fileName, job, running, extractAgain } = useMaterial()
+  const { fileName, part, job, running, extractAgain, retryPart, failureOf, setVideo, dismiss } = useMaterial()
   const newMaterial = (
     <Button type="button" onClick={() => go('1-1')}>
       새 자료 넣기
     </Button>
   )
 
-  if (!material || !fileName) {
+  if (!material || !fileName || !part) {
     return (
       <Notice fish={<Fish text="><o>" />} meme={meme('emptyTank')} actions={newMaterial}>
         아직 넣은 자료가 없어요.
@@ -56,15 +59,16 @@ function NothingToPick({ material, go, openSettings }: ScreenProps & { material:
     )
   }
   const mine = job?.fileName === fileName ? job : null
-  if (mine && running) return <JobRunning job={mine} />
-  if (material.parts.some(({ status }) => status === 'transcribed')) {
+  const long = material.parts.length > 1
+  // 긴 영상은 하는 일을 화면 위에서 알린다.
+  if (mine && running) return long ? null : <JobRunning job={mine} />
+  const error = long ? failureOf(part.no) : (mine?.error ?? null)
+  if (part.status === 'transcribed') {
     return (
       <>
-        {mine?.error ? (
-          <JobFailed error={mine.error} openSettings={openSettings} onOther={() => go('1-1')} />
-        ) : null}
+        {error ? <JobFailed error={error} openSettings={openSettings} onOther={() => go('1-1')} /> : null}
         <HalfDone
-          failed={Boolean(mine?.error)}
+          failed={Boolean(error)}
           video={material.source.kind === 'video'}
           disabled={running}
           onRetry={() => void extractAgain(fileName)}
@@ -72,7 +76,30 @@ function NothingToPick({ material, go, openSettings }: ScreenProps & { material:
       </>
     )
   }
-  if (material.parts.some(({ status }) => status !== 'done')) {
+  if (part.status === 'failed') {
+    const latest = (mine?.part === part.no ? mine.error : null) ?? error
+    // 저작권으로 막힌 횟수는 파일에 있어, 닫았다 열어도 이어서 센다 (D26).
+    const shown =
+      part.copyrightBlocks && (!latest || latest.kind === 'copyright' || part.copyrightBlocks >= MAX_COPYRIGHT_BLOCKS)
+        ? { kind: 'copyright' as const, message: '', copyright: { blocks: part.copyrightBlocks, part: true } }
+        : (latest ?? { kind: 'unfinished' as const, message: '' })
+    const edit = () => {
+      dismiss()
+      setVideo({ link: material.source.url ?? '', start: part.from ?? '0:00', end: part.to ?? '10:00' })
+      go('1-2')
+    }
+    return (
+      <JobFailed
+        error={shown}
+        onEdit={running ? undefined : edit}
+        openSettings={openSettings}
+        onOther={() => go('1-1')}
+        disabled={running}
+        onRetry={() => void retryPart(part.no)}
+      />
+    )
+  }
+  if (part.status !== 'done') {
     return (
       <Notice fish={<Fish text="><(o>" />} actions={newMaterial}>
         아직 받아쓰지 않은 영상이에요.
@@ -81,7 +108,7 @@ function NothingToPick({ material, go, openSettings }: ScreenProps & { material:
   }
   return (
     <Notice fish={<Fish text="><(o>" />} meme={meme('starving')} actions={newMaterial}>
-      이 자료에서는 {metExpressions(material).length > 0 ? '새로 ' : ''}배울 만한 표현을 찾지 못했어요. 더 긴 글이나 다른
+      이 {long ? '부분' : '자료'}에서는 {metExpressions(material).some((item) => item.part === part.no) ? '새로 ' : ''}배울 만한 표현을 찾지 못했어요. 더 긴 글이나 다른
       자료를 넣어 보세요.
     </Notice>
   )
@@ -123,14 +150,26 @@ function ExpressionCard({ item, sentence, url, choice, onChoose }: ExpressionCar
 }
 
 export function StoryPick({ go, openSettings }: ScreenProps) {
-  const { material, pickError, pick, more } = useMaterial()
+  const { material, fileName, part, selectPart, job, running, pickError, pick, more } = useMaterial()
   const { meme } = useMeme()
 
-  const batch = material && currentBatch(material)
+  const long = (material?.parts.length ?? 0) > 1
+  const batch = material && part ? currentBatch(material, part.no) : undefined
   const items = (batch?.items ?? [])
     .map((id) => material?.expressions.find((item) => item.id === id))
     .filter((item) => item !== undefined)
-  const met = material ? metExpressions(material) : []
+  const met = material ? metExpressions(material).filter((item) => item.part === part?.no) : []
+  const sentences = material && part ? partSentences(material, part.no) : []
+  const range = long ? part : material?.range
+  // 긴 영상은 시작이 끊긴 것은 첫 부분에, 끝이 끊긴 것은 마지막 부분에 알린다 (D6).
+  const cuts = (material?.cuts ?? []).filter(
+    ({ side }) => !long || part === (side === 'start' ? material?.parts[0] : material?.parts.at(-1)),
+  )
+  const mine = job?.fileName === fileName && job?.request?.kind !== 'include' ? job : null
+  const nextPart = material?.parts.find(({ no }) => {
+    const other = no === part?.no ? undefined : currentBatch(material, no)
+    return other?.items.some((id) => !(id in other.choices))
+  })
   const choices = batch?.choices ?? {}
   const learnCount = items.filter(({ id }) => choices[id] === 'learn').length
   const knownCount = items.filter(({ id }) => choices[id] === 'known').length
@@ -144,18 +183,27 @@ export function StoryPick({ go, openSettings }: ScreenProps) {
       <ScreenFrame srTitle="단어와 이야기: 단어 고르기">
         {material ? <h2 className="text-[28px] leading-tight font-bold">{material.source.title}</h2> : null}
 
-        {material?.source.kind === 'video' && material.sentences.length > 0 ? (
+        {long && mine && running ? <JobRunning job={mine} /> : null}
+        {long && material && fileName && hasUnfinished(material) && !(mine && running) ? (
+          <ResumeNotice fileName={fileName} material={material} go={go} openSettings={openSettings} />
+        ) : null}
+        {long && material && part ? (
+          <PartTabs material={material} selected={part.no} working={mine && running ? mine.part : null} onSelect={selectPart} />
+        ) : null}
+
+        {material?.source.kind === 'video' && sentences.length > 0 ? (
           <p className="text-muted-foreground">
-            {material.range ? `${material.range.from} ~ ${material.range.to}, ` : ''}
-            {sentenceCounts(material.sentences)}
+            {long && part?.topic ? `${part.topic}, ` : ''}
+            {range?.from && range.to ? `${range.from} ~ ${range.to}, ` : ''}
+            {sentenceCounts(sentences)}
           </p>
         ) : null}
 
-        {material?.cuts?.length ? (
-          <details className="rounded-xl border bg-card px-6 py-4">
-            <summary className="cursor-pointer">끊긴 대화 {material.cuts.length}개를 퀴즈에서 뺐어요</summary>
+        {cuts.length > 0 ? (
+          <details key={part?.no} open={long} className="rounded-xl border bg-card px-6 py-4">
+            <summary className="cursor-pointer">끊긴 대화 {cuts.length}개를 퀴즈에서 뺐어요</summary>
             <div className="mt-4 flex flex-col gap-4">
-              <CutList go={go} openSettings={openSettings} />
+              <CutList go={go} openSettings={openSettings} cuts={cuts} />
             </div>
           </details>
         ) : null}
@@ -223,6 +271,16 @@ export function StoryPick({ go, openSettings }: ScreenProps) {
                         }}
                       >
                         {Math.min(left, 10)}개 더
+                      </Button>
+                    ) : nextPart ? (
+                      <Button
+                        type="button"
+                        onClick={() => {
+                          selectPart(nextPart.no)
+                          window.scrollTo({ top: 0 })
+                        }}
+                      >
+                        부분 {nextPart.no} 고르기
                       </Button>
                     ) : (
                       <Button type="button" onClick={() => go('1-1')}>

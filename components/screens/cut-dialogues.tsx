@@ -9,7 +9,8 @@ import type { ScreenProps } from '@/lib/screens'
 /** 영상을 넣은 뒤 끊긴 대화가 있으면 단어를 고르기 전에 보여준다 (1-4, 1-5). */
 export function CutDialogues({ go, openSettings }: ScreenProps) {
   const { material } = useMaterial()
-  const left = material?.cuts?.length ?? 0
+  const cuts = material?.cuts ?? []
+  const left = cuts.length
 
   return (
     <ScreenFrame srTitle="넣기: 끊긴 대화">
@@ -19,7 +20,7 @@ export function CutDialogues({ go, openSettings }: ScreenProps) {
           끊긴 대화가 없어요. 이제 단어를 고르면 돼요.
         </p>
       ) : (
-        <CutList go={go} openSettings={openSettings} />
+        <CutList go={go} openSettings={openSettings} cuts={cuts} />
       )}
       <Button type="button" size="lg" className="self-end" onClick={() => go('2-1')}>
         {left === 0 ? '단어 보러 가기' : '이대로 단어 보러 가기'}

@@ -11,6 +11,9 @@ export type AiErrorKind =
   | 'skipped'
   /** 끊긴 대화를 빼니 남는 내용이 없음 */
   | 'nothingLeft'
+  /** 구글이 저작권을 이유로 답을 막음 (D26) */
+  | 'copyright'
+  /** 그 밖의 이유로 답을 막음 */
   | 'blocked'
   | 'offline'
   | 'truncated'
@@ -30,7 +33,6 @@ export class AiError extends Error {
 
 const BLOCKED = new Set([
   'safety',
-  'recitation',
   'language',
   'prohibited_content',
   'spii',
@@ -64,6 +66,7 @@ export function classifyError(status: number, body: unknown): AiError {
   const reasons = Array.isArray(error?.details) ? error.details.map((item) => item?.reason) : []
   const detail = [status || '', code, message].filter(Boolean).join(' · ') || '알 수 없는 오류'
 
+  if (code === 'recitation') return new AiError('copyright', detail)
   if (BLOCKED.has(code)) return new AiError('blocked', detail)
   if (status === 401 || code === 'authentication' || reasons.includes('API_KEY_INVALID') || /api key/i.test(message)) {
     return new AiError('key', detail)

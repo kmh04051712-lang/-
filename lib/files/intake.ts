@@ -1,12 +1,32 @@
 import { extractExpressions } from '@/lib/ai/extract'
 import type { GeminiOptions } from '@/lib/ai/gemini'
-import { AiError } from '@/lib/ai/errors'
+import { AiError, type AiErrorKind } from '@/lib/ai/errors'
 import { readTranscript } from '@/lib/ai/transcribe'
-import { canInclude, includeDialogue, readRange, sentencesToInclude } from '@/lib/domain/cuts'
-import { addExtraction, addMoreExpressions, choose, linkMet, quizSentences, textMaterial, wordsInText } from '@/lib/domain/picking'
+import { canInclude, includeDialogue, sentencesToInclude } from '@/lib/domain/cuts'
+import {
+  addTranscript,
+  countCopyrightBlock,
+  dropUnread,
+  markFailed,
+  MAX_COPYRIGHT_BLOCKS,
+  partReadRange,
+  skipSilence,
+  skipsOpening,
+} from '@/lib/domain/parts'
+import {
+  addExtraction,
+  addMoreExpressions,
+  choose,
+  linkMet,
+  partSentences,
+  quizSentences,
+  textMaterial,
+  wordsInText,
+} from '@/lib/domain/picking'
 import type { DateString, DialogueCut, MaterialFile, MaterialSentence, PickChoice } from '@/lib/domain/types'
-import { allSentences } from '@/lib/domain/transcript'
-import { skipsTooMuch, videoMaterial, type VideoInput } from '@/lib/domain/video'
+import { allSentences, type ReadRange } from '@/lib/domain/transcript'
+import { parseVideoId } from '@/lib/domain/youtube'
+import { firstReadRange, heardSentences, skipsTooMuch, videoMaterial, type VideoInput } from '@/lib/domain/video'
 import { materialFileName, titleFromText } from '@/lib/files/names'
 import type { Notebook } from '@/lib/files/notebook'
 import type { NotebookStore } from '@/lib/files/store'
@@ -40,21 +60,28 @@ export function saveText(store: NotebookStore, text: string, date: DateString): 
   return saveNew(store, { ...material, source: { ...material.source, title } })
 }
 
-/** 영상을 받아쓰고 바로 저장한다. AI 요청 1번. 그 뒤에 실패해도 영상을 다시 읽지 않는다 (I4). */
+async function listen(store: NotebookStore, videoId: string, read: ReadRange, options: GeminiOptions) {
+  const { settings } = store.notebook
+  if (!settings) throw new Error('설정을 읽지 못했어요.')
+  const transcript = await readTranscript({ model: settings.model, videoId, ...read }, options)
+  if (skipsTooMuch(allSentences(transcript).map(({ time }) => time))) {
+    throw new AiError('skipped', '받아쓴 문장 사이가 너무 많이 비어 있어요.')
+  }
+  return transcript
+}
+
+const wrongTimes = () => new AiError('format', '문장의 시간이 고른 구간과 맞지 않아요.')
+
+/** 영상의 첫 부분을 받아쓰고 바로 저장한다. AI 요청 1번. 그 뒤에 실패해도 영상을 다시 읽지 않는다 (I4). */
 export async function saveVideo(
   store: NotebookStore,
   input: VideoInput,
   date: DateString,
   options: GeminiOptions,
 ): Promise<string> {
-  const { settings } = store.notebook
-  if (!settings) throw new Error('설정을 읽지 못했어요.')
-  const transcript = await readTranscript({ model: settings.model, ...input, ...readRange(input) }, options)
-  if (skipsTooMuch(allSentences(transcript).map(({ time }) => time))) {
-    throw new AiError('skipped', '받아쓴 문장 사이가 너무 많이 비어 있어요.')
-  }
+  const transcript = await listen(store, input.videoId, firstReadRange(input), options)
   const material = videoMaterial(input, transcript, date)
-  if (!material) throw new AiError('format', '문장의 시간이 고른 구간과 맞지 않아요.')
+  if (!material) throw wrongTimes()
   if (quizSentences(material).length === 0) {
     const beyond = material.sentences.every(({ time }) => (parseTime(time ?? '') ?? 0) < input.from)
     throw beyond
@@ -64,25 +91,36 @@ export async function saveVideo(
   return saveNew(store, material)
 }
 
-function extractFrom({ notebook }: NotebookStore, sentences: MaterialSentence[], options: GeminiOptions) {
+async function extractFrom({ notebook }: NotebookStore, sentences: MaterialSentence[], options: GeminiOptions) {
   const { settings, vocab } = notebook
   if (!settings) throw new Error('설정을 읽지 못했어요.')
   const known = wordsInText(vocab, sentences)
-  return extractExpressions({ model: settings.model, level: settings.level, sentences, known }, options)
+  try {
+    return await extractExpressions({ model: settings.model, level: settings.level, sentences, known }, options)
+  } catch (error) {
+    // 저작권 안내는 영상을 받아쓸 때만 맞는 말이다.
+    if (error instanceof AiError && error.kind === 'copyright') throw new AiError('blocked', error.detail)
+    throw error
+  }
 }
 
-/** 받아 둔 문장에서 표현을 뽑아 저장한다. AI 요청 1번 (X1). */
+/** 받아 둔 문장에서 한 부분의 표현을 뽑아 저장한다. AI 요청 1번 (X1). 부분을 안 주면 처음 남은 부분이다. */
 export async function extractInto(
   store: NotebookStore,
   fileName: string,
   date: DateString,
   options: GeminiOptions,
+  no?: string,
 ): Promise<void> {
   const saved = need(store.notebook, fileName)
-  const part = saved.parts.find(({ status }) => status === 'transcribed')
+  const part = saved.parts.find((item) => item.status === 'transcribed' && (no === undefined || item.no === no))
   if (!part) return
 
-  const extraction = await extractFrom(store, quizSentences(saved), options)
+  const extraction = await extractFrom(
+    store,
+    partSentences(saved, part.no).filter(({ skip }) => !skip),
+    options,
+  )
   await store.update((notebook) => {
     const material = addExtraction(need(notebook, fileName), part.no, extraction)
     const linked = extraction.expressions.some(({ wordId }) => wordId)
@@ -91,6 +129,87 @@ export async function extractInto(
       ...(linked ? { vocab: linkMet(notebook.vocab, fileName, material, date) } : {}),
     }
   })
+}
+
+/** 부분 하나를 받아써 저장한다. AI 요청 1번. 앞뒤 부분은 바꾸지 않는다 (V2). */
+export async function readPart(store: NotebookStore, fileName: string, no: string, options: GeminiOptions): Promise<void> {
+  const save = (change: (material: MaterialFile) => MaterialFile) =>
+    store.update((notebook) => ({ material: { fileName, material: change(need(notebook, fileName)) } }))
+  const saved = need(store.notebook, fileName)
+  const videoId = parseVideoId(saved.source.url ?? '')
+  if (!videoId) throw new AiError('video', '자료에 유튜브 주소가 없어요.')
+  const read = partReadRange(saved, no)
+  const blocks = saved.parts.find((part) => part.no === no)?.copyrightBlocks ?? 0
+  if (blocks >= MAX_COPYRIGHT_BLOCKS) throw new AiError('copyright', '저작권을 이유로 거듭 막힌 부분이에요.')
+
+  let heard
+  try {
+    heard = heardSentences(await listen(store, videoId, read, options), read)
+  } catch (error) {
+    if (error instanceof AiError && error.kind === 'copyright') await save((now) => countCopyrightBlock(now, no))
+    if (error instanceof AiError && saved.parts.some((part) => part.no === no && part.status === 'waiting')) {
+      // 영상이 내가 정한 끝보다 짧으면 여기까지가 전부다.
+      if (error.kind === 'range') return save(dropUnread)
+      if (error.kind === 'silent') return save((now) => skipSilence(now, no))
+    }
+    throw error
+  }
+  if (!heard) throw wrongTimes()
+  const sentences = heard
+  if (skipsOpening(saved, no, sentences)) throw new AiError('skipped', '부분의 앞머리를 건너뛰었어요.')
+  await save((now) => addTranscript(now, no, sentences))
+}
+
+/** 이 부분에만 생긴 실패. 다음 부분은 될 수 있다. 나머지 실패는 다른 부분도 안 되므로 멈춘다. */
+const ONLY_THIS_PART: AiErrorKind[] = ['copyright', 'blocked', 'format', 'truncated', 'skipped']
+
+export interface PartEvents {
+  /** 이 부분의 일을 시작한다. */
+  onPart?: (no: string) => void
+  onFailure?: (no: string, error: AiError) => void
+}
+
+/**
+ * 남은 부분을 하나씩 처리한다 (V2). 표현 뽑기가 남은 부분을 먼저 해, 끝난 부분부터 공부하게 한다.
+ * 끝난 부분은 다시 부르지 않으므로, 닫았다 열어도 이것만 다시 부르면 이어진다 (V3).
+ */
+export async function processParts(
+  store: NotebookStore,
+  fileName: string,
+  date: DateString,
+  options: GeminiOptions,
+  { onPart, onFailure }: PartEvents = {},
+): Promise<void> {
+  const failed = new Set<string>()
+  const reread = new Set<string>()
+  for (;;) {
+    const { parts } = need(store.notebook, fileName)
+    const part =
+      parts.find(({ no, status }) => status === 'transcribed' && !failed.has(no)) ??
+      parts.find(({ status }) => status === 'waiting')
+    if (!part) return
+    onPart?.(part.no)
+    try {
+      if (part.status === 'transcribed') await extractInto(store, fileName, date, options, part.no)
+      else await readPart(store, fileName, part.no, options)
+    } catch (error) {
+      if (parts.length === 1 || !(error instanceof AiError) || !ONLY_THIS_PART.includes(error.kind)) throw error
+      // 건너뛰거나 저작권을 이유로 막는 것은 그때그때 달라서, 한 번은 바로 다시 읽어 본다 (D25).
+      const blocks = need(store.notebook, fileName).parts.find(({ no }) => no === part.no)?.copyrightBlocks ?? 0
+      const again = error.kind === 'skipped' || (error.kind === 'copyright' && blocks < MAX_COPYRIGHT_BLOCKS)
+      if (part.status === 'waiting' && again && !reread.has(part.no)) {
+        reread.add(part.no)
+        continue
+      }
+      if (part.status === 'transcribed') failed.add(part.no)
+      else {
+        await store.update((notebook) => ({
+          material: { fileName, material: markFailed(need(notebook, fileName), part.no) },
+        }))
+      }
+      onFailure?.(part.no, error)
+    }
+  }
 }
 
 /** 끊긴 대화도 퀴즈에 넣는다. 이미 받아쓴 문장이라 AI 요청은 1번이다 (V6). 실패하면 아무것도 바뀌지 않는다. */

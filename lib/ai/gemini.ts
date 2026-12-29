@@ -26,6 +26,7 @@ export interface GeminiOptions {
   /** 시험에서만 바꾼다. */
   fetchImpl?: typeof fetch
   retryDelays?: number[]
+  stallAfter?: number
 }
 
 interface StreamEvent {
@@ -37,6 +38,11 @@ interface StreamEvent {
 
 /** 요청이 잠시 몰리면 2번까지 다시 한다 (PRD 7장). */
 const RETRY_DELAYS = [5_000, 20_000]
+/**
+ * 이만큼 아무것도 오지 않으면 끊고 요청이 몰린 것으로 본다. 답도 오류도 없이 멈춘 적이 있다 (2026-12-29).
+ * 10분 영상은 첫 답까지 1분 넘게 걸리기도 해서 넉넉히 둔다.
+ */
+const STALL_AFTER = 180_000
 
 const isAbort = (error: unknown) => error instanceof DOMException && error.name === 'AbortError'
 
@@ -73,21 +79,29 @@ export async function askGemini(body: Record<string, unknown>, options: GeminiOp
 }
 
 async function askOnce(body: Record<string, unknown>, options: GeminiOptions): Promise<GeminiResult> {
-  const { apiKey, signal, onText, fetchImpl = fetch } = options
+  const { apiKey, signal, onText, fetchImpl = fetch, stallAfter = STALL_AFTER } = options
+  const stalled = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const alive = () => {
+    clearTimeout(timer)
+    timer = setTimeout(() => stalled.abort(), stallAfter)
+  }
   let text = ''
   let end: StreamEvent['interaction'] | undefined
 
+  alive()
   try {
     const response = await fetchImpl(ENDPOINT, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({ ...body, stream: true, store: false }),
-      signal,
+      signal: signal ? AbortSignal.any([signal, stalled.signal]) : stalled.signal,
     })
     if (!response.ok) throw classifyError(response.status, await response.json().catch(() => null))
     if (!response.body) throw new AiError('unknown', '답이 비어 있어요.')
 
     for await (const event of readEvents(response.body)) {
+      alive()
       if (event.event_type === 'error') throw classifyError(0, event)
       if (event.event_type === 'step.delta' && event.delta?.type === 'text') {
         text += event.delta.text ?? ''
@@ -96,10 +110,13 @@ async function askOnce(body: Record<string, unknown>, options: GeminiOptions): P
       if (event.event_type === 'interaction.completed') end = event.interaction
     }
   } catch (error) {
+    if (stalled.signal.aborted && !signal?.aborted) throw new AiError('busy', '오래 기다려도 답이 없어요.')
     if (error instanceof AiError || isAbort(error)) throw error
     // 연결이 안 되거나 받는 도중에 끊기면 fetch는 TypeError를 던진다.
     if (error instanceof TypeError) throw new AiError('offline', error.message)
     throw new AiError('unknown', String(error))
+  } finally {
+    clearTimeout(timer)
   }
 
   // 답이 다 온 뒤에 취소했어도 쓰지 않는다.

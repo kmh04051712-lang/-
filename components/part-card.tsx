@@ -10,24 +10,27 @@ export function sentenceCounts(sentences: MaterialSentence[]): string {
 
 interface PartCardProps {
   title: string
-  range: string
+  /** 아직 읽지 않은 부분은 어디까지인지 모른다. */
+  range?: string
   /** 받아쓰기 전에는 모른다. */
   topic?: string
   status: ReactNode
-  counts: string
+  counts?: string
+  action?: ReactNode
 }
 
 /** 부분 하나의 처리 상태. 가짜 퍼센트는 쓰지 않는다 (I5). */
-export function PartCard({ title, range, topic, status, counts }: PartCardProps) {
+export function PartCard({ title, range, topic, status, counts, action }: PartCardProps) {
   return (
     <article className="flex flex-col gap-2 rounded-xl border bg-card p-6">
       <div className="flex flex-wrap items-baseline gap-x-3">
         <h2 className="text-xl font-bold">{title}</h2>
-        <span className="text-base text-muted-foreground">{range}</span>
+        {range ? <span className="text-base text-muted-foreground">{range}</span> : null}
       </div>
       {topic ? <p className="text-base font-medium">{topic}</p> : null}
       <p className="text-base">{status}</p>
-      <p className="text-base text-muted-foreground tabular-nums">{counts}</p>
+      {counts ? <p className="text-base text-muted-foreground tabular-nums">{counts}</p> : null}
+      {action ? <div className="mt-1">{action}</div> : null}
     </article>
   )
 }

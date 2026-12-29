@@ -5,21 +5,27 @@ import { folderErrorText, useNotebook } from '@/components/notebook-provider'
 import { AiError, type AiErrorKind } from '@/lib/ai/errors'
 import { today } from '@/lib/domain/dates'
 import { addBatch } from '@/lib/domain/picking'
+import { defaultPart, MAX_COPYRIGHT_BLOCKS } from '@/lib/domain/parts'
 import { continueRange } from '@/lib/domain/cuts'
-import type { DialogueCut, MaterialFile, PickChoice } from '@/lib/domain/types'
+import type { DialogueCut, MaterialFile, MaterialPart, PickChoice } from '@/lib/domain/types'
 import { MAX_PART_SECONDS, type VideoInput } from '@/lib/domain/video'
-import { extractInto, findMaterial, includeInto, savePick, saveText, saveVideo } from '@/lib/files/intake'
+import { findMaterial, includeInto, processParts, readPart, savePick, saveText, saveVideo } from '@/lib/files/intake'
 
 export interface JobError {
-  /** folder: 폴더에 쓰지 못함. 나머지는 AI 요청의 실패 */
-  kind: AiErrorKind | 'folder'
+  /** folder: 폴더에 쓰지 못함, unfinished: 전에 실패해 이유를 모름. 나머지는 AI 요청의 실패 */
+  kind: AiErrorKind | 'folder' | 'unfinished'
   message: string
+  /** 저작권으로 막힌 횟수와, 영상의 한 부분만 막힌 것인지 (D26) */
+  copyright?: { blocks: number; part: boolean }
 }
+
+/** 저작권으로 거듭 막혀 다시 시도하지 않는 것인지 */
+export const isGivenUp = ({ copyright }: JobError): boolean => (copyright?.blocks ?? 0) >= MAX_COPYRIGHT_BLOCKS
 
 /** 넣기 화면에서 시작한 일 */
 export type IntakeRequest = { kind: 'text'; text: string } | { kind: 'video'; input: VideoInput }
-/** include: 끊긴 대화를 더하는 일 (V6) */
-type JobRequest = IntakeRequest | { kind: 'include'; side: DialogueCut['side'] }
+/** include: 끊긴 대화를 더하는 일 (V6), part: 받아쓰지 못한 부분을 다시 읽는 일 (V2) */
+type JobRequest = IntakeRequest | { kind: 'include'; side: DialogueCut['side'] } | { kind: 'part'; no: string }
 /** 끝난 뒤에 보여줄 것. null이면 끝까지 되지 않았다. */
 export type Finished = 'pick' | 'cuts' | null
 
@@ -38,6 +44,10 @@ export interface Job {
   fileName: string | null
   /** 저장된 자료에서 다시 하면 null */
   request: JobRequest | null
+  /** 지금 하는 부분. 문장을 저장하기 전이면 null */
+  part: string | null
+  /** 받아쓰는 중인지. 아니면 표현을 뽑는 중이다. */
+  reading: boolean
   /** 지금까지 받아쓴 문장 수 */
   received: number
   /** 몇 번째 다시 시도인지 */
@@ -56,11 +66,18 @@ interface MaterialContextValue {
   /** 화면 2에서 여는 자료 */
   fileName: string | null
   material: MaterialFile | undefined
+  /** 화면 2에서 여는 부분 */
+  part: MaterialPart | undefined
+  selectPart: (no: string) => void
+  /** 그 부분만 실패한 이유. 앱을 닫으면 잊는다. */
+  failureOf: (no: string) => JobError | null
   pickError: string | null
   select: (fileName: string) => void
   /** 문장을 저장하고 표현을 뽑는다. 끊긴 대화가 있으면 그 안내부터 본다. */
   start: (request: IntakeRequest) => Promise<Finished>
-  /** 저장된 문장에서 표현만 다시 뽑는다. */
+  /** 받아쓰지 못한 부분만 다시 읽는다 (V2). */
+  retryPart: (no: string) => Promise<Finished>
+  /** 저장된 자료의 남은 부분을 이어서 한다. 끝난 부분은 다시 부르지 않는다 (V3). */
   extractAgain: (fileName: string) => Promise<Finished>
   /** 끊긴 대화도 퀴즈에 넣는다. AI 요청 1번 (V6) */
   include: (side: DialogueCut['side']) => Promise<Finished>
@@ -89,8 +106,12 @@ export function MaterialProvider({ children }: { children: ReactNode }) {
   const [video, changeVideo] = useState(EMPTY_VIDEO)
   const [job, setJob] = useState<Job | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
+  const [chosenPart, setChosenPart] = useState<string | null>(null)
+  const [failures, setFailures] = useState<Record<string, JobError>>({})
   const [pickError, setPickError] = useState<string | null>(null)
   const active = useRef<AbortController | null>(null)
+  /** 첫 부분부터 막히면 저장된 자료가 없어, 앱이 열려 있는 동안만 여기서 센다. */
+  const firstBlocks = useRef(new Map<string, number>())
 
   // 폴더를 닫으면 하던 요청을 멈춘다. 문장은 이미 저장돼 있다.
   useEffect(
@@ -99,6 +120,8 @@ export function MaterialProvider({ children }: { children: ReactNode }) {
       active.current = null
       setJob(null)
       setSelected(null)
+      setChosenPart(null)
+      setFailures({})
       setPickError(null)
     },
     [store],
@@ -110,41 +133,99 @@ export function MaterialProvider({ children }: { children: ReactNode }) {
       const controller = new AbortController()
       active.current = controller
       let fileName = savedName
-      const show = (change: Partial<Job>) => {
+      let part: string | null = null
+      let reading = request?.kind === 'video' || request?.kind === 'part'
+      let received = 0
+      const show = (change: Partial<Job> = {}) => {
         if (active.current === controller) {
-          setJob({ fileName, request, received: 0, retry: 0, error: null, ...change })
+          setJob({ fileName, request, part, reading, received, retry: 0, error: null, ...change })
         }
       }
 
-      const options = { apiKey, signal: controller.signal, onRetry: (retry: number) => show({ retry }) }
+      const options = {
+        apiKey,
+        signal: controller.signal,
+        onRetry: (retry: number) => show({ retry }),
+        onText: (text: string) => {
+          if (!reading) return
+          const count = text.match(/"text"\s*:/g)?.length ?? 0
+          if (count === received) return
+          received = count
+          show()
+        },
+      }
+      const onPart = (no: string) => {
+        part = no
+        const parts = fileName ? findMaterial(store.notebook, fileName)?.parts : undefined
+        reading = parts?.find((item) => item.no === no)?.status !== 'transcribed'
+        received = 0
+        setFailures(({ [`${fileName}/${no}`]: _old, ...rest }) => rest)
+        show()
+      }
 
-      show({})
+      const input = request?.kind === 'video' ? request.input : null
+      const videoKey = input ? `${input.videoId} ${input.from}-${input.to}` : ''
+
+      show()
       try {
+        if (fileName === null && (firstBlocks.current.get(videoKey) ?? 0) >= MAX_COPYRIGHT_BLOCKS) {
+          throw new AiError('copyright', '저작권을 이유로 거듭 막힌 영상이에요.')
+        }
         if (fileName === null && request?.kind === 'text') fileName = await saveText(store, request.text, today())
         if (fileName === null && request?.kind === 'video') {
-          let received = 0
-          fileName = await saveVideo(store, request.input, today(), {
-            ...options,
-            onText: (text) => {
-              const count = text.match(/"text"\s*:/g)?.length ?? 0
-              if (count !== received) show({ received: (received = count) })
+          fileName = await saveVideo(store, request.input, today(), options)
+        }
+        if (fileName === null) return null
+        const name = fileName
+        const long = () => (findMaterial(store.notebook, name)?.parts.length ?? 0) > 1
+        // 긴 영상은 첫 부분이 끝나면 바로 공부하므로, 다 끝나기 전에 연다 (V2).
+        if (savedName === null && active.current === controller && long()) {
+          setSelected(name)
+          setChosenPart(null)
+        }
+        reading = false
+        show()
+        if (request?.kind === 'include') await includeInto(store, name, request.side, today(), options)
+        else {
+          if (request?.kind === 'part') {
+            onPart(request.no)
+            await readPart(store, name, request.no, options)
+          }
+          await processParts(store, name, today(), options, {
+            onPart,
+            onFailure: (no, error) => {
+              if (active.current === controller) {
+                setFailures((now) => ({ ...now, [`${name}/${no}`]: toJobError(error) }))
+              }
             },
           })
         }
-        if (fileName === null) return null
-        show({})
-        if (request?.kind === 'include') await includeInto(store, fileName, request.side, today(), options)
-        else await extractInto(store, fileName, today(), options)
         if (active.current !== controller) return null
         setJob(null)
-        setSelected(fileName)
-        setPickError(null)
+        // 기다리는 동안 다른 자료를 공부하고 있으면 바꾸지 않는다.
+        if (!long()) {
+          setSelected(name)
+          setChosenPart(null)
+          setPickError(null)
+        }
         // 그사이 새로 쓴 글은 지우지 않는다.
         if (request?.kind === 'text') setDraft((now) => (now.trim() === request.text ? '' : now))
         if (request?.kind === 'video') changeVideo(EMPTY_VIDEO)
-        return findMaterial(store.notebook, fileName)?.cuts?.length ? 'cuts' : 'pick'
+        // 긴 영상의 끊긴 대화는 그 부분의 단어 고르기 위에 알린다 (D6).
+        return !long() && findMaterial(store.notebook, name)?.cuts?.length ? 'cuts' : 'pick'
       } catch (error) {
-        if (!isAbort(error)) show({ error: toJobError(error) })
+        if (isAbort(error)) return null
+        const problem = toJobError(error)
+        if (problem.kind === 'copyright') {
+          const saved = fileName ? findMaterial(store.notebook, fileName) : undefined
+          let blocks = saved?.parts.find(({ no }) => no === part)?.copyrightBlocks ?? 0
+          if (!saved) {
+            blocks = Math.min(MAX_COPYRIGHT_BLOCKS, (firstBlocks.current.get(videoKey) ?? 0) + 1)
+            firstBlocks.current.set(videoKey, blocks)
+          }
+          problem.copyright = { blocks, part: saved !== undefined }
+        }
+        show({ error: problem })
         return null
       } finally {
         if (active.current === controller) active.current = null
@@ -172,6 +253,7 @@ export function MaterialProvider({ children }: { children: ReactNode }) {
 
   const select = useCallback((fileName: string) => {
     setSelected(fileName)
+    setChosenPart(null)
     setPickError(null)
   }, [])
 
@@ -179,6 +261,14 @@ export function MaterialProvider({ children }: { children: ReactNode }) {
   // 고른 자료가 없으면 가장 최근 자료를 연다.
   const fileName = notebook && findMaterial(notebook, selected) ? selected : (notebook?.materials[0]?.fileName ?? null)
   const material = notebook ? findMaterial(notebook, fileName) : undefined
+  const part = material && (material.parts.find(({ no }) => no === chosenPart) ?? defaultPart(material))
+  const partNo = part?.no ?? null
+
+  const failureOf = useCallback((no: string) => failures[`${fileName}/${no}`] ?? null, [failures, fileName])
+  const retryPart = useCallback(
+    (no: string) => (fileName ? run({ kind: 'part', no }, fileName) : Promise.resolve(null)),
+    [run, fileName],
+  )
 
   const include = useCallback(
     (side: DialogueCut['side']) => (fileName ? run({ kind: 'include', side }, fileName) : Promise.resolve(null)),
@@ -208,9 +298,11 @@ export function MaterialProvider({ children }: { children: ReactNode }) {
       saving(() => {
         if (!store || !fileName) return
         setSelected(fileName)
+        // 다 골라도 다른 부분으로 넘어가지 않게 지금 부분에 머문다.
+        setChosenPart(partNo)
         return savePick(store, fileName, id, choice, today())
       }),
-    [saving, store, fileName],
+    [saving, store, fileName, partNo],
   )
 
   const more = useCallback(
@@ -235,9 +327,13 @@ export function MaterialProvider({ children }: { children: ReactNode }) {
       running,
       fileName,
       material,
+      part,
+      selectPart: setChosenPart,
+      failureOf,
       pickError,
       select,
       start,
+      retryPart,
       extractAgain,
       include,
       prepareNext,
@@ -254,9 +350,12 @@ export function MaterialProvider({ children }: { children: ReactNode }) {
       running,
       fileName,
       material,
+      part,
+      failureOf,
       pickError,
       select,
       start,
+      retryPart,
       extractAgain,
       include,
       prepareNext,
