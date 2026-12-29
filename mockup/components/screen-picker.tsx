@@ -1,6 +1,6 @@
 'use client'
 
-import { PICKER_OPTIONS, type PickerValue } from '@/lib/screens'
+import { PICKER_OPTIONS, type PickerValue } from '@/mockup/lib/screens'
 import { cn } from '@/lib/utils'
 
 interface ScreenPickerProps {

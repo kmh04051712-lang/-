@@ -1,7 +1,6 @@
 'use client'
 
 import { useCallback, useState, type ReactElement } from 'react'
-import { ScreenPicker } from '@/components/screen-picker'
 import { SettingsSheet } from '@/components/settings-sheet'
 import { TopBar } from '@/components/top-bar'
 import { CutCases } from '@/components/screens/cut-cases'
@@ -20,7 +19,7 @@ import { StoryEnd } from '@/components/screens/story-end'
 import { StoryDiff, StoryGrade } from '@/components/screens/story-grade'
 import { StoryPick } from '@/components/screens/story-pick'
 import { VocabList } from '@/components/screens/vocab-list'
-import type { PickerValue, ScreenId, ScreenProps } from '@/lib/screens'
+import type { ScreenId, ScreenProps } from '@/lib/screens'
 
 const SCREENS: Record<ScreenId, (props: ScreenProps) => ReactElement> = {
   '0-1': StartFirst,
@@ -61,12 +60,6 @@ export function AppShell() {
 
   const openSettings = useCallback(() => setSettingsOpen(true), [])
 
-  const onPick = (value: PickerValue) => {
-    if (value === 'settings') setSettingsOpen(true)
-    else go(value)
-  }
-
-  const pickerValue: PickerValue = settingsOpen ? 'settings' : screen === '2-6a' ? '2-6' : screen
   const Screen = SCREENS[screen]
 
   return (
@@ -74,7 +67,6 @@ export function AppShell() {
       <TopBar screen={screen} go={go} openSettings={openSettings} />
       <Screen go={go} openSettings={openSettings} />
       <SettingsSheet open={settingsOpen} onOpenChange={setSettingsOpen} />
-      <ScreenPicker value={pickerValue} onChange={onPick} lifted={screen === '2-1'} />
     </div>
   )
 }

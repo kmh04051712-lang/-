@@ -1,0 +1,210 @@
+// 폴더에 저장하는 JSON 파일의 형식. 기준은 docs/04-prd.md 9장이다.
+// "제안" 표시는 문서의 예시에 값이나 이름이 없어 여기서 붙인 것이다. 처음 저장하기 전에 확정한다.
+
+import type { MemeLevel } from '@/lib/meme-copy'
+
+export const FILE_VERSION = 1
+
+/** "2026-12-29" */
+export type DateString = string
+/** "12:41". 원본 영상 기준 */
+export type TimeString = string
+
+export type Level = 'A2' | 'B1' | 'B2' | 'C1'
+/** 제안: 문서의 예시에는 phrasal만 있다. */
+export type ExpressionKind = 'word' | 'phrasal' | 'idiom'
+export type PickChoice = 'learn' | 'known'
+export type AnswerResult = 'correct' | 'form' | 'different'
+/** transcribed: 받아쓰기는 끝났고 표현 뽑기가 남음 (D16) */
+export type PartStatus = 'waiting' | 'transcribed' | 'done' | 'failed'
+
+export interface TimeRange {
+  from: TimeString
+  to: TimeString
+}
+
+// 자료/날짜_제목.json
+
+export interface MaterialSource {
+  kind: 'text' | 'video'
+  title: string
+  addedAt: DateString
+  /** 영상만. 제안: 이름 */
+  url?: string
+}
+
+export interface MaterialPart extends Partial<TimeRange> {
+  /** "1", "2-1" */
+  no: string
+  topic?: string
+  /** range: 내가 정한 구간. 제안: topic(주제 경계), sentence(긴 주제의 문장 끝) */
+  splitBy?: 'range' | 'topic' | 'sentence'
+  status: PartStatus
+}
+
+export interface DialogueCut {
+  side: 'start' | 'end'
+  start?: TimeString
+  startKnown: boolean
+  end?: TimeString
+  endKnown: boolean
+  excluded: TimeRange
+  summary: string
+}
+
+export interface MaterialSentence {
+  id: number
+  text: string
+  /** 해석은 표현을 뽑을 때 생기므로 그전에는 없다 (I4, X1). */
+  ko?: string
+  /** 잘 들렸고 끊기지 않았는지. false면 표현을 뽑지 않는다 (X3). */
+  clear: boolean
+  /** 영상만. 제안: 이름 */
+  time?: TimeString
+}
+
+export interface MaterialExpression {
+  /** 표현 번호가 붙기 전에 후보를 가리키는 임시 번호. "x12" */
+  id: string
+  part: string
+  /** "배우기"나 "이미 알아요"를 누를 때 붙는다. "figure-out-1" */
+  wordId?: string
+  text: string
+  kind: ExpressionKind
+  meaning: string
+  /** MaterialSentence.id */
+  sentence: number
+  /** 문장에 나온 모양 그대로의 빈칸. 떨어진 구동사는 둘 */
+  parts: string[]
+  /** 기본형을 포함한 활용형 (D1, D15) */
+  forms: string[]
+  /** "형태만 확인"에 보여줄 한 줄 (D18) */
+  formNote: string
+  reason: string
+}
+
+export interface PickBatch {
+  part: string
+  /** MaterialExpression.id */
+  items: string[]
+  /** 아직 고르지 않은 표현은 없다. */
+  choices: Record<string, PickChoice>
+}
+
+export interface StoryAnswer {
+  input: string
+  result: AnswerResult
+  /** "차이 보기" 설명 (D5). 제안: 이름 */
+  diffNote?: string
+}
+
+export interface Story {
+  /** MaterialSentence.id */
+  sentences: number[]
+  /** 표현 번호 */
+  blanks: string[]
+  /** 표현 번호마다 하나. 아직 풀지 않은 표현은 없다. */
+  answers: Record<string, StoryAnswer>
+  done: boolean
+}
+
+export interface MaterialFile {
+  version: number
+  source: MaterialSource
+  /** 입력한 구간. 영상만 */
+  range?: TimeRange
+  /** 앞뒤를 더해 실제로 읽은 구간. 영상만 */
+  read?: TimeRange
+  parts: MaterialPart[]
+  cuts?: DialogueCut[]
+  sentences: MaterialSentence[]
+  expressions: MaterialExpression[]
+  batches: PickBatch[]
+  stories: Story[]
+}
+
+// 단어장.json
+
+export type WordStatus = 'learning' | 'known'
+/** 복습 간격(일) */
+export type ReviewInterval = 1 | 3 | 7 | 14 | 30
+
+export interface WordSentence {
+  text: string
+  ko: string
+  seenAt: DateString
+  /** 자료 파일과 그 안의 위치. 제안: 이름과 모양 */
+  source?: { file: string; sentence: number; time?: TimeString }
+  parts: string[]
+  reason: string
+  formNote: string
+  /** 복습에서 본 "차이 보기" (D14) */
+  diffs?: { input: string; note: string }[]
+}
+
+export interface VocabWord {
+  /** 뜻마다 하나. "figure-out-1" */
+  wordId: string
+  text: string
+  /** 제안: 예시에는 없고 9장의 표에만 있다. */
+  kind?: ExpressionKind
+  meaning: string
+  status: WordStatus
+  /** "이미 앎"이면 없다. */
+  learnedAt?: DateString
+  forms: string[]
+  /** 배운 순서. 자료 파일이 없으면 첫 문장으로 복습한다 (D17). */
+  sentences: WordSentence[]
+  /** "배우는 중"만 */
+  review?: { interval: ReviewInterval; due: DateString }
+}
+
+/** 제안: 파일을 감싸는 모양 */
+export interface VocabFile {
+  version: number
+  words: VocabWord[]
+}
+
+// 학습기록.json
+
+export interface StudyRecord {
+  date: DateString
+  wordId: string
+  quiz: 'story' | 'review'
+  result: AnswerResult
+  hint: boolean
+}
+
+/** 제안: 파일을 감싸는 모양 */
+export interface StudyLogFile {
+  version: number
+  records: StudyRecord[]
+}
+
+// 설정.json. API 키는 여기에 두지 않는다 (S2).
+
+export interface SettingsFile {
+  version: number
+  /** 제안: level, model의 이름 */
+  level: Level
+  model: string
+  /** 맹물, 순한맛, 매운맛 */
+  memeLevel: MemeLevel
+}
+
+// 복습.json (D16)
+
+export interface ReviewAnswer {
+  input: string
+  result: AnswerResult
+  hint: boolean
+}
+
+export interface ReviewFile {
+  version: number
+  startedAt: DateString
+  items: string[]
+  /** items에 있지만 여기에 없는 표현이 남은 문제다. */
+  answers: Record<string, ReviewAnswer>
+  done: boolean
+}

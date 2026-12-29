@@ -19,7 +19,20 @@ npm run dev
 
 ## 화면 둘러보기
 
-오른쪽 아래 "시안 보기" 목록에서 원하는 화면으로 바로 이동합니다.
+| 주소 | 내용 |
+| --- | --- |
+| http://localhost:3000 | 실제 앱. 기능을 하나씩 연결하는 중 |
+| http://localhost:3000/mockup | 비교용 시안. 오른쪽 아래 "시안 보기" 목록에서 원하는 화면으로 바로 이동 |
+
+시안 코드는 `mockup/`에 따로 복사해 두었으므로, 앱을 고칠 때는 `components/`와 `lib/`만 고칩니다. `components/ui/`와 `app/globals.css`는 둘이 함께 씁니다.
+
+## 시험하기
+
+```
+npm run check
+```
+
+타입 검사, 자동 시험, 빌드를 차례로 합니다. 따로 하려면 `npm run typecheck`, `npm test`, `npm run build`를 씁니다.
 
 ## 아직 연결되지 않은 것
 

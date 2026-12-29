@@ -1,13 +1,13 @@
-import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
-import { Nanum_Gothic_Coding } from 'next/font/google'
+import localFont from 'next/font/local'
 import './globals.css'
 
-const fishFace = Nanum_Gothic_Coding({
+const fishFace = localFont({
+  src: './fonts/D2Coding-Bold-latin.woff2',
   weight: '700',
-  subsets: ['latin'],
   variable: '--font-fish-face',
   display: 'swap',
+  adjustFontFallback: false,
 })
 
 export const metadata: Metadata = {
@@ -42,10 +42,7 @@ export default function RootLayout({
           href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css"
         />
       </head>
-      <body>
-        {children}
-        {process.env.NODE_ENV === 'production' && <Analytics />}
-      </body>
+      <body>{children}</body>
     </html>
   )
 }
