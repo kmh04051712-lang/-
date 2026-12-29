@@ -1,0 +1,69 @@
+import { askGemini, type GeminiOptions, type ModelId, type Usage } from '@/lib/ai/gemini'
+import { videoUrl } from '@/lib/domain/youtube'
+
+export interface TranscribeInput {
+  model: ModelId
+  videoId: string
+  /** 초. 원본 영상 기준 */
+  from: number
+  to: number
+}
+
+const PROMPT = `Transcribe all the English speech in this video, from the first word to the last.
+
+Rules:
+- Write exactly what is said, one sentence per item, in order. Do not summarize, skip, correct, or translate.
+- Listen to the audio. Do not copy on-screen captions, and do not transcribe song lyrics or background music.
+- "time" is when the sentence starts, as MM:SS, taken from the video's timestamps.
+- "clear" is false if any word is hard to hear, is a guess, or if the sentence is cut off. Otherwise it is true. Never invent words to fill a gap.
+- Group consecutive sentences about the same situation or topic into one dialogue. Start a new dialogue only where the topic or scene really changes, never in the middle of an exchange.
+- "topic" is a short Korean title for the dialogue, 20 characters or fewer.`
+
+const SCHEMA = {
+  type: 'object',
+  properties: {
+    dialogues: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          topic: { type: 'string', description: 'Short title in Korean' },
+          sentences: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                time: { type: 'string', description: 'Start time as MM:SS' },
+                text: { type: 'string', description: 'The sentence in English, verbatim' },
+                clear: { type: 'boolean', description: 'False if hard to hear or cut off' },
+              },
+              required: ['time', 'text', 'clear'],
+            },
+          },
+        },
+        required: ['topic', 'sentences'],
+      },
+    },
+  },
+  required: ['dialogues'],
+}
+
+export function transcribeRequest({ model, videoId, from, to }: TranscribeInput) {
+  return {
+    model,
+    input: [
+      {
+        type: 'video',
+        uri: videoUrl(videoId),
+        processing: { type: 'static', start_offset: `${from}s`, end_offset: `${to}s` },
+      },
+      { type: 'text', text: PROMPT },
+    ],
+    response_format: { type: 'text', mime_type: 'application/json', schema: SCHEMA },
+    generation_config: { max_output_tokens: 65_536 },
+  }
+}
+
+export function transcribe(input: TranscribeInput, options: GeminiOptions): Promise<{ text: string; usage: Usage }> {
+  return askGemini(transcribeRequest(input), options)
+}

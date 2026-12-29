@@ -1,0 +1,72 @@
+export type AiErrorKind =
+  | 'busy'
+  | 'quota'
+  | 'key'
+  | 'video'
+  | 'blocked'
+  | 'offline'
+  | 'truncated'
+  | 'format'
+  | 'unknown'
+
+/** kind로 안내를 고르고, 원래 내용은 detail에 남긴다. */
+export class AiError extends Error {
+  constructor(
+    readonly kind: AiErrorKind,
+    readonly detail: string,
+  ) {
+    super(detail)
+    this.name = 'AiError'
+  }
+}
+
+const BLOCKED = new Set([
+  'safety',
+  'recitation',
+  'language',
+  'prohibited_content',
+  'spii',
+  'blocklist',
+  'content_blocked',
+])
+const BUSY = new Set([
+  'rate_limit_exceeded',
+  'too_many_requests',
+  'service_unavailable',
+  'api_error',
+  'deadline_exceeded',
+  'gateway_timeout',
+])
+
+interface ErrorBody {
+  code?: unknown
+  message?: unknown
+  details?: { reason?: unknown }[]
+}
+
+/**
+ * 오류의 모양은 두 가지다. 문서에는 {error: {code: "quota_exceeded"}}이지만,
+ * 틀린 키를 넣으면 [{error: {code: 400, details: [{reason: "API_KEY_INVALID"}]}}]이 온다 (2026-12-29 확인).
+ */
+export function classifyError(status: number, body: unknown): AiError {
+  const root = (Array.isArray(body) ? body[0] : body) as { error?: ErrorBody } | null | undefined
+  const error = root?.error
+  const code = typeof error?.code === 'string' ? error.code : ''
+  const message = typeof error?.message === 'string' ? error.message : ''
+  const reasons = Array.isArray(error?.details) ? error.details.map((item) => item?.reason) : []
+  const detail = [status || '', code, message].filter(Boolean).join(' · ') || '알 수 없는 오류'
+
+  if (BLOCKED.has(code)) return new AiError('blocked', detail)
+  if (status === 401 || code === 'authentication' || reasons.includes('API_KEY_INVALID') || /api key/i.test(message)) {
+    return new AiError('key', detail)
+  }
+  if (code === 'quota_exceeded' || (status === 429 && /per.?day|daily/i.test(message))) {
+    return new AiError('quota', detail)
+  }
+  if (BUSY.has(code) || status === 429 || status >= 500) return new AiError('busy', detail)
+  // 비공개 영상의 실제 오류 모양은 아직 확인하지 못했다. 스프린트 1의 시험에서 보고 좁힌다.
+  if (status === 403 || code === 'permission_denied' || /video|youtube/i.test(message)) {
+    return new AiError('video', detail)
+  }
+  return new AiError('unknown', detail)
+}
