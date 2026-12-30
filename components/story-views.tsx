@@ -153,7 +153,7 @@ function SentenceHints({ ko = '', showKo, items, draft, focused, busy, onHint, s
                   {HINT_LABELS[stage]}
                 </span>
                 {focused === item.id ? (
-                  <kbd aria-hidden="true" className="font-sans text-xs text-muted-foreground">
+                  <kbd aria-hidden="true" className="font-sans text-sm text-muted-foreground">
                     Ctrl+Enter
                   </kbd>
                 ) : null}
