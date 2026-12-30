@@ -5,7 +5,7 @@ import { readSession, sessionCookie } from '@/lib/server/session'
 const SECRET = 'secret-for-test'
 
 function setup() {
-  const users = new Map([['minho', 'u1']])
+  const users = new Map([['MINHO', 'u1']])
   const counts = new Map<string, number>()
   const parts: AccountParts = {
     accounts: {
@@ -41,16 +41,16 @@ it('있는 아이디로만 로그인한다. 대소문자와 앞뒤 빈칸은 가
 
 it('새 아이디로 가입하면 바로 로그인된다. 있는 아이디로는 가입할 수 없다', async () => {
   const { send, users } = setup()
-  expect(await send({ action: 'signup', loginId: '민호_2', adult: true })).toMatchObject({ status: 200, user: 'u2' })
-  expect(await send({ action: 'signup', loginId: 'MINHO', adult: true })).toMatchObject({ status: 409, cookie: null })
-  expect(users.size).toBe(2)
+  expect(await send({ action: 'signup', loginId: '민호_2' })).toMatchObject({ status: 200, user: 'u2' })
+  expect(await send({ action: 'signup', loginId: 'minho' })).toMatchObject({ status: 409, cookie: null })
+  expect(await send({ action: 'signup', loginId: 'amy' })).toMatchObject({ status: 200 })
+  expect([...users.keys()]).toEqual(['MINHO', '민호_2', 'AMY'])
 })
 
 it.each([
-  ['나이를 확인하지 않음', { action: 'signup', loginId: 'new' }, {}, 400],
-  ['막는 지역', { action: 'signup', loginId: 'new', adult: true }, { 'x-vercel-ip-country': 'GB' }, 451],
-  ['쓸 수 없는 글자', { action: 'signup', loginId: 'a b', adult: true }, {}, 400],
-  ['너무 짧음', { action: 'signup', loginId: 'a', adult: true }, {}, 400],
+  ['막는 지역', { action: 'signup', loginId: 'new' }, { 'x-vercel-ip-country': 'GB' }, 451],
+  ['쓸 수 없는 글자', { action: 'signup', loginId: 'a b' }, {}, 400],
+  ['너무 짧음', { action: 'signup', loginId: 'a' }, {}, 400],
   ['모르는 일', { action: 'delete', loginId: 'minho' }, {}, 400],
 ])('%s: 가입하지 않는다', async (_, body, headers, status) => {
   const { send, users } = setup()
@@ -60,8 +60,8 @@ it.each([
 
 it('한 주소에서 하루에 만들 수 있는 아이디 수를 넘지 못한다', async () => {
   const { send } = setup()
-  for (let i = 0; i < SIGNUPS_PER_DAY; i += 1) expect((await send({ action: 'signup', loginId: `new${i}`, adult: true })).status).toBe(200)
-  expect((await send({ action: 'signup', loginId: 'more', adult: true })).status).toBe(429)
+  for (let i = 0; i < SIGNUPS_PER_DAY; i += 1) expect((await send({ action: 'signup', loginId: `new${i}` })).status).toBe(200)
+  expect((await send({ action: 'signup', loginId: 'more' })).status).toBe(429)
 })
 
 it('쿠키는 코드로 읽을 수 없고, 고치거나 오래되면 쓸 수 없다', () => {

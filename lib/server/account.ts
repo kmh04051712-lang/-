@@ -43,7 +43,6 @@ export async function changeAccount(parts: AccountParts, request: Request): Prom
     const known = await parts.accounts.find(loginId)
     if (body.action === 'login') return known ? enter(known) : reply(404, { error: 'unknown-id' })
 
-    if (body.adult !== true) return reply(400, { error: 'not-adult' })
     if (isClosedRegion(request)) return reply(451, { error: 'region' })
     if (known) return reply(409, { error: 'taken' })
     const address = request.headers.get('x-real-ip') ?? 'local'

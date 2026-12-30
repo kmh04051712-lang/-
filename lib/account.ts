@@ -26,6 +26,5 @@ async function send(body: object): Promise<void> {
 }
 
 export const logIn = (loginId: string) => send({ action: 'login', loginId })
-/** adult: 만 18세 이상이라고 확인했는지 */
-export const signUp = (loginId: string, adult: boolean) => send({ action: 'signup', loginId, adult })
+export const signUp = (loginId: string) => send({ action: 'signup', loginId })
 export const logOut = () => send({ action: 'logout' })

@@ -34,7 +34,6 @@ export function StartSignIn() {
   const { restart } = useNotebook()
   const [mode, setMode] = useState<Mode>('login')
   const [loginId, setLoginId] = useState('')
-  const [adult, setAdult] = useState(false)
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const joining = mode === 'signup'
@@ -46,7 +45,7 @@ export function StartSignIn() {
     setSending(true)
     setProblem(null)
     try {
-      await (joining ? signUp(loginId, adult) : logIn(loginId))
+      await (joining ? signUp(loginId) : logIn(loginId))
       await restart()
     } catch (error) {
       setProblem(PROBLEMS[error instanceof AccountError ? error.kind : 'server'])
@@ -77,7 +76,8 @@ export function StartSignIn() {
           <Input
             id={`${uid}-id`}
             autoComplete="username"
-            autoCapitalize="none"
+            autoCapitalize="characters"
+            className="uppercase"
             spellCheck={false}
             value={loginId}
             aria-describedby={joining ? `${uid}-rule` : undefined}
@@ -88,19 +88,13 @@ export function StartSignIn() {
           />
           {joining ? (
             <p id={`${uid}-rule`} className="text-base text-muted-foreground">
-              {LOGIN_ID_RULE}. 비밀번호가 없어서 아이디를 아는 사람은 이 기록을 보고 고칠 수 있어요.
+              {LOGIN_ID_RULE}. 영문은 대문자로 저장돼요. 비밀번호가 없어서 아이디를 아는 사람은 이 기록을 보고 고칠 수 있어요.
             </p>
           ) : null}
         </div>
-        {joining ? (
-          <label className="flex items-center gap-3 text-base">
-            <input type="checkbox" checked={adult} onChange={(event) => setAdult(event.target.checked)} className="size-5 accent-primary" />
-            만 18세 이상이에요.
-          </label>
-        ) : null}
         {problem ? <p role="alert">{problem}</p> : null}
-        <Button type="submit" size="lg" className="self-start" disabled={sending || !loginId.trim() || (joining && !adult)}>
-          {joining ? '가입하고 시작하기' : '로그인'}
+        <Button type="submit" size="lg" className="self-start" disabled={sending || !loginId.trim()}>
+          {joining ? '회원가입' : '로그인'}
         </Button>
       </form>
     </ScreenFrame>

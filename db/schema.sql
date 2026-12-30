@@ -15,7 +15,7 @@ alter table notebook_files enable row level security;
 -- 아이디만으로 구분하는 사용자 (D47). 비밀번호는 없다.
 create table if not exists app_users (
   id         text        primary key default gen_random_uuid()::text,  -- notebook_files.user_id
-  login_id   text        not null unique,                              -- 소문자로 바꿔 둔다.
+  login_id   text        not null unique,                              -- 영문은 대문자로 바꿔 둔다.
   created_at timestamptz not null default now()
 );
 alter table app_users enable row level security;
