@@ -11,7 +11,7 @@ import { SpeakButton } from '@/components/speak-button'
 import { Turns } from '@/components/turns'
 import { useStory } from '@/components/story-provider'
 import { draftInputs, wordsOf, type StoryDraft } from '@/lib/domain/blanks'
-import { firstLetters, hintStage, markKo, openHint, openHintByKey } from '@/lib/domain/hints'
+import { firstLetters, hintStage, markKo, openHint } from '@/lib/domain/hints'
 import { canCompare, toSegments, type Segment } from '@/lib/domain/story'
 import type { AnswerResult, MaterialExpression, MaterialSentence, StoryAnswer } from '@/lib/domain/types'
 import type { MemeKey } from '@/lib/meme-copy'
@@ -91,7 +91,6 @@ function Switch({ label, hint, checked, disabled, onChange }: SwitchProps) {
 }
 
 const HINT_LABELS = ['뜻 보기', '첫 글자 보기', '정답 보기 (오답 처리)']
-const HINT_KEYS = ['Ctrl+Enter', 'Ctrl+Enter', 'Ctrl+Shift+Enter']
 /** 한 문장에 표현이 여럿일 때 순서대로 쓰는 색 (D39) */
 const HINT_COLORS = ['bg-hint-1', 'bg-hint-2', 'bg-hint-3']
 /** 이보다 빨리 이어 누른 것은 무시해, 잘못 눌러 정답이 열리지 않게 한다. */
@@ -144,7 +143,7 @@ function SentenceHints({ ko = '', showKo, items, draft, focused, busy, onHint, s
                 variant="outline"
                 size="sm"
                 disabled={busy}
-                aria-keyshortcuts={focused === item.id ? HINT_KEYS[stage].replace('Ctrl', 'Control') : undefined}
+                aria-keyshortcuts={focused === item.id ? 'Control+Enter' : undefined}
                 // 쓰던 칸의 커서를 빼앗지 않는다.
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={(event) => onHint(item, event)}
@@ -155,7 +154,7 @@ function SentenceHints({ ko = '', showKo, items, draft, focused, busy, onHint, s
                 </span>
                 {focused === item.id ? (
                   <kbd aria-hidden="true" className="font-sans text-xs text-muted-foreground">
-                    {HINT_KEYS[stage]}
+                    Ctrl+Enter
                   </kbd>
                 ) : null}
               </Button>
@@ -233,12 +232,17 @@ export function BlanksView({
       const mine = Array.from({ length: size }, (_, index) => (index === part ? value : (inputs[item.id][index] ?? '')))
       return { ...now, byWord: wordBlanks, inputs: { ...inputs, [item.id]: mine } }
     })
-  const showHint = (item: MaterialExpression, event: MouseEvent) => {
+  /** 다음 힌트를 연다. 같은 표현을 너무 빨리 이어 눌렀으면 열지 않고 false다. */
+  const nextHint = (item: MaterialExpression, time: number) => {
     const { id, at } = lastHint.current
-    lastHint.current = { id: item.id, at: event.timeStamp }
-    if (id === item.id && event.timeStamp - at < HINT_GAP) return
-    const last = hintStage(draft, item.id) === 2
+    lastHint.current = { id: item.id, at: time }
+    if (id === item.id && time - at < HINT_GAP) return false
     setDraft((now) => openHint(now, item.id))
+    return true
+  }
+  const showHint = (item: MaterialExpression, event: MouseEvent) => {
+    const last = hintStage(draft, item.id) === 2
+    if (!nextHint(item, event.timeStamp)) return
     // 마우스로 눌렀거나 버튼이 사라질 때는 그 표현의 칸으로 간다. 이미 그 칸에 있으면 그대로 둔다.
     if (event.detail === 0 && !last) return
     const blanks = blankInputs().filter(({ dataset }) => dataset.blank === item.id)
@@ -252,8 +256,7 @@ export function BlanksView({
     if (event.nativeEvent.isComposing) return
     if (event.key === 'Enter' && event.ctrlKey) {
       event.preventDefault()
-      const answer = event.shiftKey
-      if (!event.repeat && !busy) setDraft((now) => openHintByKey(now, item.id, answer))
+      if (!event.repeat && !busy) nextHint(item, event.timeStamp)
     } else if (event.key === 'Backspace' && !event.currentTarget.value) {
       // 글자를 지우려고 누르고 있던 키가 앞 칸까지 지우지 않게 한다.
       event.preventDefault()

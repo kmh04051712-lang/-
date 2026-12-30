@@ -16,10 +16,6 @@ export function openHint(draft: StoryDraft, id: string): StoryDraft {
   return { ...draft, [key]: [...draft[key], id] }
 }
 
-/** 단축키로 힌트를 연다. 정답은 다른 키로만, 첫 글자까지 연 뒤에 열린다 (D40). */
-export const openHintByKey = (draft: StoryDraft, id: string, answer: boolean): StoryDraft =>
-  (hintStage(draft, id) === 2) === answer ? openHint(draft, id) : draft
-
 /** 단어마다의 첫 글자. "f… o…" */
 export const firstLetters = (text: string): string =>
   wordsOf(text)
