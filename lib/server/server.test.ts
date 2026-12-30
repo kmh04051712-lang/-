@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { isAllowed } from '@/lib/server/allowed'
 import { notebookUrl } from '@/lib/server/db-url'
-import { getIndex, readFiles, saveFiles, type NotebookRows, type SaveResult, type Visitor } from '@/lib/server/handlers'
+import { getIndex, OPENED_BY, readFiles, saveFiles, type NotebookRows, type SaveResult, type Visitor } from '@/lib/server/handlers'
 
 const parts = (visitor: Visitor) => {
   const rows = { index: vi.fn(async () => []), read: vi.fn(async () => []), save: vi.fn(async (): Promise<SaveResult> => 'saved') } satisfies NotebookRows
@@ -18,9 +18,23 @@ describe('API의 문', () => {
     ['허용한 계정이 아니면', { kind: 'stranger' }, 403],
   ] as const)('%s DB를 부르지 않는다', async (_, visitor, status) => {
     const all = parts(visitor)
-    const answers = [await getIndex(all), await readFiles(all, send({ paths: ['단어장.json'] })), await saveFiles(all, send({ changes: [change] }))]
+    const answers = [await getIndex(all, new Request('http://localhost/api/notebook')), await readFiles(all, send({ paths: ['단어장.json'] })), await saveFiles(all, send({ changes: [change] }))]
     expect(answers.map((answer) => answer.status)).toEqual([status, status, status])
     for (const call of Object.values(all.rows)) expect(call).not.toHaveBeenCalled()
+  })
+
+  it('다른 계정의 화면에서 온 요청이면 412이고 DB를 부르지 않는다', async () => {
+    const all = parts(ME)
+    const from = (userId: string, body?: unknown) =>
+      new Request('http://localhost/api/notebook', { method: body ? 'PUT' : 'GET', headers: { [OPENED_BY]: userId }, body: body ? JSON.stringify(body) : undefined })
+    const answers = [
+      await getIndex(all, from('you')),
+      await readFiles(all, from('you', { paths: ['단어장.json'] })),
+      await saveFiles(all, from('you', { changes: [change] })),
+    ]
+    expect(answers.map((answer) => answer.status)).toEqual([412, 412, 412])
+    for (const call of Object.values(all.rows)) expect(call).not.toHaveBeenCalled()
+    expect((await saveFiles(all, from('me', { changes: [change] }))).status).toBe(200)
   })
 
   it('요청에 적은 사용자는 무시하고 로그인한 사용자로만 읽고 쓴다', async () => {
@@ -58,7 +72,7 @@ describe('API의 문', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     const all = parts(ME)
     all.rows.index.mockRejectedValue(new Error('postgres://secret'))
-    const answer = await getIndex(all)
+    const answer = await getIndex(all, new Request('http://localhost/api/notebook'))
     expect(answer.status).toBe(500)
     expect(await answer.text()).not.toContain('secret')
     log.mockRestore()

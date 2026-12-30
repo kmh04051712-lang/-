@@ -1,4 +1,4 @@
-import type { FileChange, StoredFile } from '@/lib/server/handlers'
+import { OPENED_BY, type FileChange, type StoredFile } from '@/lib/server/handlers'
 
 /** 읽은 뒤에 다른 기기나 탭에서 파일이 바뀌었다. 아무것도 저장하지 않았다. */
 export class FileChangedError extends Error {
@@ -16,7 +16,7 @@ export class BrokenFileError extends Error {
   }
 }
 
-export type StorageProblem = 'offline' | 'signed-out' | 'forbidden' | 'too-large' | 'full' | 'server'
+export type StorageProblem = 'offline' | 'signed-out' | 'forbidden' | 'switched' | 'too-large' | 'full' | 'server'
 
 /** 저장소에 닿지 못했거나 거절당했다. */
 export class StorageError extends Error {
@@ -66,6 +66,8 @@ export interface FileWrite {
 export class NotebookFiles {
   /** 로그인한 계정 */
   email = ''
+  /** 처음 읽을 때 정해진다. 그 뒤의 요청은 모두 이 계정의 것이어야 한다. */
+  userId = ''
   private files = new Map<string, { revision: number; text: string }>()
   private readonly broken = new Set<string>()
   private queue: Promise<unknown> = Promise.resolve()
@@ -74,7 +76,12 @@ export class NotebookFiles {
 
   /** 목록을 보고 그 사이 바뀐 파일만 다시 읽는다. 실패하면 전에 읽은 것이 그대로 남는다. */
   async load(): Promise<void> {
-    const index = (await this.ask(API)) as { email: string; files: { path: string; revision: number; size: number }[] }
+    const index = (await this.ask(API)) as {
+      userId: string
+      email: string
+      files: { path: string; revision: number; size: number }[]
+    }
+    this.userId = index.userId
     const next = new Map<string, { revision: number; text: string }>()
     const stale = index.files.filter(({ path, revision }) => {
       const known = this.files.get(path)
@@ -138,7 +145,7 @@ export class NotebookFiles {
     try {
       response = await this.fetchImpl(url, {
         ...init,
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(this.userId ? { [OPENED_BY]: this.userId } : {}) },
         cache: 'no-store',
         signal: AbortSignal.timeout(TIMEOUT),
       })
@@ -149,6 +156,7 @@ export class NotebookFiles {
     if (response.status === 401) throw new StorageError('signed-out')
     if (response.status === 403) throw new StorageError('forbidden')
     if (response.status === 409) throw new FileChangedError()
+    if (response.status === 412) throw new StorageError('switched')
     if (response.status === 413) throw new StorageError('too-large')
     if (response.status === 507) throw new StorageError('full')
     throw new StorageError('server', String(response.status))

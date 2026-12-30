@@ -50,8 +50,8 @@ export class FakeServer {
     const method = init?.method ?? 'GET'
     this.requests.push(`${method} ${url}`)
     const parts = { visitor: async () => this.visitor, rows: this.rows }
-    if (method === 'GET') return getIndex(parts)
-    const request = new Request(`http://localhost${url}`, { method, body: init?.body })
+    const request = new Request(`http://localhost${url}`, { method, body: init?.body, headers: init?.headers })
+    if (method === 'GET') return getIndex(parts, request)
     if (method === 'POST') return readFiles(parts, request)
     const answer = await saveFiles(parts, request)
     if (!this.loseAnswer) return answer

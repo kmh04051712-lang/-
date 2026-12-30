@@ -8,7 +8,7 @@ import { SETTINGS } from '@/lib/files/names'
 import { readNotebook, toFiles, type Notebook } from '@/lib/files/notebook'
 import { NotebookFiles, StorageError } from '@/lib/files/remote'
 import { NotebookStore } from '@/lib/files/store'
-import { forgetOldFolder, loadApiKey, rememberApiKey } from '@/lib/local'
+import { forgetOldItems, loadApiKey, rememberApiKey } from '@/lib/local'
 
 /** 저장소와 거기서 읽은 내용 */
 export interface OpenNotebook {
@@ -52,6 +52,7 @@ export function storageErrorText(error: unknown): string {
     if (error.kind === 'offline') return '저장소에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요. 계속되면 새로고침해 주세요.'
     if (error.kind === 'signed-out') return '로그인이 풀려서 저장하지 못했어요. 새로고침해서 다시 로그인해 주세요.'
     if (error.kind === 'forbidden') return '이 계정으로는 기록을 열 수 없어요. 로그아웃하고 다른 계정으로 로그인해 주세요.'
+    if (error.kind === 'switched') return '다른 탭에서 계정이 바뀌어서 저장하거나 읽지 않았어요. 새로고침하면 지금 계정의 기록이 열려요.'
     if (error.kind === 'too-large') return '한 번에 저장하기에는 기록이 너무 커요. 저장하지 않았어요.'
     if (error.kind === 'full') return '한 사람이 저장할 수 있는 양을 다 써서 저장하지 않았어요. 지금까지의 기록은 그대로 있고, 설정에서 백업 파일로 내보낼 수 있어요.'
     return '저장소에 문제가 생겨서 저장하거나 읽지 못했어요. 잠시 뒤에 다시 해 주세요.'
@@ -90,12 +91,13 @@ export function NotebookProvider({ children }: { children: ReactNode }) {
     setLoaded(null)
     setOpened(null)
     setStore(null)
-    const key = loadApiKey()
-    setApiKey(key)
+    setApiKey('')
     try {
       if (!(await finishSignIn())) setStartProblem(LOGIN_FAILED)
       const files = new NotebookFiles()
       const notebook = await readNotebook(files)
+      const key = loadApiKey(files.userId)
+      setApiKey(key)
       setStartProblem(null)
       if (notebook.settings && key) return show(files, notebook)
       setLoaded({ files, notebook })
@@ -109,7 +111,7 @@ export function NotebookProvider({ children }: { children: ReactNode }) {
   }, [show])
 
   useEffect(() => {
-    forgetOldFolder()
+    forgetOldItems()
     void restart()
   }, [restart])
 
@@ -130,7 +132,7 @@ export function NotebookProvider({ children }: { children: ReactNode }) {
   const open = useCallback(
     async ({ files, notebook }: OpenNotebook, key: string, settings: SettingsFile) => {
       if (settings !== notebook.settings) await files.write(toFiles({ settings }))
-      rememberApiKey(key)
+      rememberApiKey(files.userId, key)
       setApiKey(key)
       show(files, { ...notebook, exists: true, settings })
     },
@@ -154,10 +156,14 @@ export function NotebookProvider({ children }: { children: ReactNode }) {
     [opened, loaded, show],
   )
 
-  const changeKey = useCallback((key: string) => {
-    rememberApiKey(key)
-    setApiKey(key)
-  }, [])
+  const changeKey = useCallback(
+    (key: string) => {
+      if (!opened) return
+      rememberApiKey(opened.files.userId, key)
+      setApiKey(key)
+    },
+    [opened],
+  )
 
   const refresh = useCallback(async () => {
     if (!store) return

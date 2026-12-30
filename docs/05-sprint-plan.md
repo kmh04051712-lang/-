@@ -49,7 +49,7 @@ flowchart LR
 | 채점 | `lib/domain/grade.ts`에서 저장된 표현으로 채점하고 학습기록에 남김. 복습도 같은 채점을 씀 | 없음 |
 | AI | 표현 뽑기, 받아쓰기, "차이 보기", "왜 이 표현?"을 앱에 연결함. 받아쓰기 요청 코드와 시험 화면(`/transcribe-test`)이 있음. 실제 영상으로 작동을 확인했고, 사람이 듣는 확인이 남음 | 사람이 듣는 확인 |
 | 저장 | API를 거쳐 Neon DB에 읽고 씀 (`lib/files/`, `lib/server/`) | 배포한 주소에서 확인 (스프린트 13, [DB 계획](08-db.md)) |
-| 자동 시험 | Vitest 481개. `lib/domain/`, `lib/ai/`, `lib/files/`, `lib/server/`의 규칙을 시험함 | 스프린트마다 시험 추가 |
+| 자동 시험 | Vitest 483개. `lib/domain/`, `lib/ai/`, `lib/files/`, `lib/server/`의 규칙을 시험함 | 스프린트마다 시험 추가 |
 
 PRD와 다른 시안은 해당 스프린트에서 고친다.
 

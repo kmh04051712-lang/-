@@ -39,15 +39,21 @@ export const MAX_BODY_BYTES = 4_400_000
 const reply = (status: number, body: object) =>
   Response.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } })
 
+/** 화면에 열린 기록의 주인. 다른 탭에서 계정을 바꾸면 쿠키의 계정과 달라진다. */
+export const OPENED_BY = 'X-Notebook-User'
+
 /** 로그인과 허용한 계정인지는 모든 요청에서 확인한다. */
 async function asOwner(
   { visitor }: ServerParts,
+  request: Request,
   work: (owner: Extract<Visitor, { kind: 'owner' }>) => Promise<Response>,
 ): Promise<Response> {
   try {
     const who = await visitor()
     if (who.kind === 'signed-out') return reply(401, { error: 'signed-out' })
     if (who.kind === 'stranger') return reply(403, { error: 'forbidden' })
+    const openedBy = request.headers.get(OPENED_BY)
+    if (openedBy !== null && openedBy !== who.userId) return reply(412, { error: 'switched' })
     return await work(who)
   } catch (error) {
     // 접속 주소나 기록이 답에 섞이지 않게 이유는 서버에만 남긴다.
@@ -94,18 +100,18 @@ const isChangeList = (value: unknown): value is FileChange[] =>
   value.every(isChange) &&
   new Set(value.map(({ path }) => path)).size === value.length
 
-export const getIndex = (parts: ServerParts): Promise<Response> =>
-  asOwner(parts, async ({ userId, email }) => reply(200, { email, files: await parts.rows.index(userId) }))
+export const getIndex = (parts: ServerParts, request: Request): Promise<Response> =>
+  asOwner(parts, request, async ({ userId, email }) => reply(200, { userId, email, files: await parts.rows.index(userId) }))
 
 export const readFiles = (parts: ServerParts, request: Request): Promise<Response> =>
-  asOwner(parts, async ({ userId }) => {
+  asOwner(parts, request, async ({ userId }) => {
     const body = await readBody(request)
     if (!isRecord(body) || !isPathList(body.paths)) return reply(400, { error: 'bad-request' })
     return reply(200, { files: await parts.rows.read(userId, body.paths) })
   })
 
 export const saveFiles = (parts: ServerParts, request: Request): Promise<Response> =>
-  asOwner(parts, async ({ userId }) => {
+  asOwner(parts, request, async ({ userId }) => {
     const body = await readBody(request)
     if (body === 'too-large') return reply(413, { error: 'too-large' })
     if (!isRecord(body) || !isChangeList(body.changes)) return reply(400, { error: 'bad-request' })

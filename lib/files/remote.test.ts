@@ -99,6 +99,18 @@ describe('NotebookFiles', () => {
     await put(files, V, 2)
   })
 
+  it('다른 탭에서 계정이 바뀌면 새 계정의 기록을 읽거나 쓰지 않는다', async () => {
+    const { files, server } = await setup()
+    await put(files, V, 1)
+    server.visitor = { kind: 'owner', userId: 'you', email: 'you@example.com' }
+    await expect(files.load()).rejects.toMatchObject({ kind: 'switched' })
+    await expect(put(files, LOG, 1)).rejects.toMatchObject({ kind: 'switched' })
+    expect(files.read(V)).toBe(json(1))
+    const other = server.open()
+    await other.load()
+    expect(other.paths).toEqual([])
+  })
+
   it('저장할 자리가 없으면 알리고 전의 기록은 그대로다', async () => {
     const { files, server } = await setup()
     await put(files, V, 1)
