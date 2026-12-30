@@ -17,6 +17,6 @@ export const TITLES = {
   returned: '전에 배운 표현이에요',
   resumed: '이어서 할 공부가 있어요',
   brokenFile: '읽지 못한 파일이 있어요',
-  reopen: '다시 오셨네요',
-  unsupported: '다른 브라우저에서 열어 주세요',
+  forbidden: '이 계정은 쓸 수 없어요',
+  notOpened: '기록을 열지 못했어요',
 } as const

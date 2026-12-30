@@ -6,7 +6,6 @@ import {
   type StudyLogFile,
   type VocabFile,
 } from '@/lib/domain/types'
-import { NotebookFolder } from '@/lib/files/folder'
 import {
   parseMaterial,
   parseReview,
@@ -17,6 +16,7 @@ import {
   type Parsed,
 } from '@/lib/files/format'
 import { materialPath, MATERIALS, REVIEW, SETTINGS, STUDY_LOG, VOCAB } from '@/lib/files/names'
+import type { FileWrite, NotebookFiles } from '@/lib/files/remote'
 
 export interface StoredMaterial {
   fileName: string
@@ -28,7 +28,7 @@ export interface BrokenFile {
   reason: string
 }
 
-/** 폴더에서 읽은 내용. 파일이 없으면 null이거나 비어 있다. */
+/** 읽은 내용. 파일이 없으면 null이거나 비어 있다. */
 export interface Notebook {
   /** 표현노트의 파일이 하나라도 있는지. 깨진 파일도 센다. */
   exists: boolean
@@ -41,31 +41,30 @@ export interface Notebook {
   broken: BrokenFile[]
 }
 
-export async function readNotebook(folder: NotebookFolder): Promise<Notebook> {
+/** 저장소를 다시 읽는다. */
+export async function readNotebook(files: NotebookFiles): Promise<Notebook> {
+  await files.load()
   const broken: BrokenFile[] = []
   let exists = false
 
-  const load = async <T>(path: string, parse: (json: string) => Parsed<T>): Promise<T | null> => {
-    const json = await folder.read(path)
+  const load = <T>(path: string, parse: (json: string) => Parsed<T>): T | null => {
+    const json = files.read(path)
     if (json === null) return null
     exists = true
     const parsed = parse(json)
     if (parsed.ok) return parsed.value
-    folder.markBroken(path)
+    files.markBroken(path)
     broken.push({ path, reason: parsed.reason })
     return null
   }
 
-  const [settings, vocab, studyLog, review, fileNames] = await Promise.all([
-    load(SETTINGS, parseSettings),
-    load(VOCAB, parseVocab),
-    load(STUDY_LOG, parseStudyLog),
-    load(REVIEW, parseReview),
-    folder.list(MATERIALS),
-  ])
-  const loaded = await Promise.all(
-    fileNames.map(async (fileName) => ({ fileName, material: await load(materialPath(fileName), parseMaterial) })),
-  )
+  const settings = load(SETTINGS, parseSettings)
+  const vocab = load(VOCAB, parseVocab)
+  const studyLog = load(STUDY_LOG, parseStudyLog)
+  const review = load(REVIEW, parseReview)
+  const loaded = files.paths
+    .filter((path) => path.startsWith(`${MATERIALS}/`))
+    .map((path) => ({ fileName: path.slice(MATERIALS.length + 1), material: load(path, parseMaterial) }))
 
   return {
     exists,
@@ -80,9 +79,22 @@ export async function readNotebook(folder: NotebookFolder): Promise<Notebook> {
   }
 }
 
-export const saveSettings = (folder: NotebookFolder, value: SettingsFile) => folder.write(SETTINGS, toJson(value))
-export const saveVocab = (folder: NotebookFolder, value: VocabFile) => folder.write(VOCAB, toJson(value))
-export const saveStudyLog = (folder: NotebookFolder, value: StudyLogFile) => folder.write(STUDY_LOG, toJson(value))
-export const saveReview = (folder: NotebookFolder, value: ReviewFile) => folder.write(REVIEW, toJson(value))
-export const saveMaterial = (folder: NotebookFolder, fileName: string, value: MaterialFile) =>
-  folder.write(materialPath(fileName), toJson(value))
+/** 바꿀 파일만 담는다. */
+export interface NotebookChange {
+  settings?: SettingsFile
+  vocab?: VocabFile
+  studyLog?: StudyLogFile
+  material?: StoredMaterial
+  review?: ReviewFile
+}
+
+/** 함께 저장할 파일들 */
+export function toFiles({ settings, vocab, studyLog, material, review }: NotebookChange): FileWrite[] {
+  const files: FileWrite[] = []
+  if (settings) files.push({ path: SETTINGS, text: toJson(settings) })
+  if (vocab) files.push({ path: VOCAB, text: toJson(vocab) })
+  if (studyLog) files.push({ path: STUDY_LOG, text: toJson(studyLog) })
+  if (material) files.push({ path: materialPath(material.fileName), text: toJson(material.material) })
+  if (review) files.push({ path: REVIEW, text: toJson(review) })
+  return files
+}

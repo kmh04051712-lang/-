@@ -2,8 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { addBatch, currentBatch, metExpressions, remainingItems } from '@/lib/domain/picking'
 import { VOCAB_WORD } from '@/lib/domain/types.examples'
 import type { VocabFile } from '@/lib/domain/types'
-import { FakeDirectory } from '@/lib/files/fake-folder'
-import { NotebookFolder } from '@/lib/files/folder'
+import { FakeServer } from '@/lib/files/fake-server'
 import { parseMaterial, parseVocab, toJson } from '@/lib/files/format'
 import { extractInto, findMaterial, includeInto, savePick, saveText, saveVideo } from '@/lib/files/intake'
 import { readNotebook } from '@/lib/files/notebook'
@@ -14,14 +13,14 @@ const TEXT = "We'll figure something out. It turned out fine. We ended up laughi
 const FILE = "2026-12-29_We'll figure somethi.json"
 
 async function start(vocab?: VocabFile) {
-  const disk = new FakeDirectory()
+  const disk = new FakeServer()
   disk.edit('설정.json', toJson({ version: 1, level: 'B1', model: 'm', memeLevel: 'spicy' } as never))
   if (vocab) disk.edit('단어장.json', toJson(vocab))
-  const folder = new NotebookFolder(disk.handle)
-  const store = new NotebookStore(folder, await readNotebook(folder), () => {})
+  const files = disk.open()
+  const store = new NotebookStore(files, await readNotebook(files), () => {})
   const onDisk = async () => {
-    const read = parseMaterial(disk.directories.get('자료')!.files.get(FILE)!.text)
-    const words = disk.files.has('단어장.json') ? parseVocab(disk.files.get('단어장.json')!.text) : null
+    const read = parseMaterial(disk.text(`자료/${FILE}`)!)
+    const words = disk.has('단어장.json') ? parseVocab(disk.text('단어장.json')!) : null
     if (!read.ok || (words && !words.ok)) throw new Error('파일이 깨짐')
     return { material: read.value, words: words?.ok ? words.value.words : [] }
   }
@@ -130,11 +129,11 @@ describe('고르기', () => {
     expect((await onDisk()).words.map(({ wordId }) => wordId)).toEqual(['figure-out-1', 'figure-out-2'])
   })
 
-  it('자료를 못 썼으면 알리고, 다시 누르면 같은 표현에 이어진다', async () => {
+  it('저장하지 못했으면 알리고 단어장도 그대로 두며, 다시 누르면 같은 표현에 이어진다', async () => {
     const { disk, store, onDisk } = await picked()
-    disk.directories.get('자료')!.failAt = 'close'
-    await expect(savePick(store, FILE, 'x1', 'learn', DAY)).rejects.toMatchObject({ name: 'QuotaExceededError' })
-    expect((await onDisk()).material.batches[0].choices).toEqual({})
+    disk.failNext = true
+    await expect(savePick(store, FILE, 'x1', 'learn', DAY)).rejects.toMatchObject({ name: 'StorageError' })
+    expect(await onDisk()).toMatchObject({ words: [], material: { batches: [{ choices: {} }] } })
     await savePick(store, FILE, 'x1', 'learn', DAY)
     expect((await onDisk()).words).toHaveLength(1)
   })
@@ -143,7 +142,7 @@ describe('고르기', () => {
     const { disk, store } = await picked()
     disk.edit('단어장.json', '{깨짐')
     await expect(savePick(store, FILE, 'x1', 'learn', DAY)).rejects.toMatchObject({ name: 'BrokenFileError' })
-    expect(disk.files.get('단어장.json')?.text).toBe('{깨짐')
+    expect(disk.text('단어장.json')).toBe('{깨짐')
   })
 
   it('배우는 중인 표현을 다시 만나면 새 문장만 잇고, 고를 것에는 세지 않는다', async () => {
@@ -203,7 +202,7 @@ describe('영상 넣기', () => {
   it('받아쓴 즉시 저장하고, 뒤에서 실패하면 표현 뽑기만 다시 한다', async () => {
     const { disk, store } = await start()
     expect(await saveVideo(store, VIDEO, DAY, options(answer(heard)))).toBe(NAME)
-    const saved = parseMaterial(disk.directories.get('자료')!.files.get(NAME)!.text)
+    const saved = parseMaterial(disk.text(`자료/${NAME}`)!)
     expect(saved).toMatchObject({
       ok: true,
       value: { source: { title: '막차 이야기', url: 'https://www.youtube.com/watch?v=jNQXAC9IVRw' }, parts: [{ status: 'transcribed' }] },
@@ -230,7 +229,7 @@ describe('영상 넣기', () => {
   ])('%s이면 저장하지 않는다', async (_, value, kind) => {
     const { disk, store } = await start()
     await expect(saveVideo(store, VIDEO, DAY, options(answer(value)))).rejects.toMatchObject({ kind })
-    expect(disk.directories.has('자료')).toBe(false)
+    expect(disk.paths.some((path) => path.startsWith('자료/'))).toBe(false)
   })
 })
 

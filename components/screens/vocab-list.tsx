@@ -4,12 +4,12 @@ import { Fragment, useState } from 'react'
 import { FilesHeader } from '@/components/files-header'
 import { Highlighted } from '@/components/highlighted'
 import { ScreenFrame } from '@/components/screen-frame'
-import { FolderProblem, useFreshNotebook } from '@/components/screens/files-list'
+import { StorageNotice, useFreshNotebook } from '@/components/screens/files-list'
 import { Segmented } from '@/components/segmented'
 import { SpeakButton } from '@/components/speak-button'
 import { TimeLink } from '@/components/time-link'
 import { useMaterial } from '@/components/material-provider'
-import { folderErrorText, useNotebook } from '@/components/notebook-provider'
+import { storageErrorText, useNotebook } from '@/components/notebook-provider'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import type { WordStatus } from '@/lib/domain/types'
@@ -33,7 +33,7 @@ export function VocabList({ go }: ScreenProps) {
   const { store } = useNotebook()
   const { select } = useMaterial()
   const [error, setError] = useState<string | null>(null)
-  const { notebook, problem, close } = useFreshNotebook()
+  const { notebook, problem } = useFreshNotebook()
   const [filter, setFilter] = useState<Filter>('all')
   const [open, setOpen] = useState<string[]>([])
 
@@ -47,7 +47,7 @@ export function VocabList({ go }: ScreenProps) {
     try {
       await saveStatus(store, wordId, status, today())
     } catch (reason) {
-      setError(folderErrorText(reason))
+      setError(storageErrorText(reason))
     }
   }
 
@@ -57,7 +57,7 @@ export function VocabList({ go }: ScreenProps) {
   return (
     <ScreenFrame srTitle="내 파일: 단어장">
       <FilesHeader active="vocab" go={go} />
-      {problem ? <FolderProblem problem={problem} onClose={close} /> : null}
+      {problem ? <StorageNotice problem={problem} /> : null}
       {error ? <p role="alert">{error}</p> : null}
       <Segmented label="단어 거르기" value={filter} options={FILTERS} onChange={setFilter} className="self-start" />
 

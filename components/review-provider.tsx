@@ -1,7 +1,7 @@
 'use client'
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { folderErrorText, useNotebook } from '@/components/notebook-provider'
+import { storageErrorText, useNotebook } from '@/components/notebook-provider'
 import { useStory, type AskRequest } from '@/components/story-provider'
 import { draftInputs, EMPTY_DRAFT, type StoryDraft } from '@/lib/domain/blanks'
 import { today } from '@/lib/domain/dates'
@@ -43,7 +43,7 @@ export function ReviewProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null)
   const busy = useRef(false)
 
-  // 다른 폴더를 열면 처음부터 다시 본다.
+  // 다른 기록을 열면 처음부터 다시 본다.
   useEffect(
     () => () => {
       setStep('idle')
@@ -63,7 +63,7 @@ export function ReviewProvider({ children }: { children: ReactNode }) {
       await work()
       done?.()
     } catch (reason) {
-      setError(folderErrorText(reason))
+      setError(storageErrorText(reason))
     } finally {
       busy.current = false
       setSaving(false)

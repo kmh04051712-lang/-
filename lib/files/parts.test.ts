@@ -3,8 +3,7 @@ import { analyzedMinutes, hasUnfinished, joinCarried, sameSentence, splitPoint }
 import type { DialogueSentence } from '@/lib/domain/cuts'
 import { currentBatch, partSentences } from '@/lib/domain/picking'
 import type { MaterialFile } from '@/lib/domain/types'
-import { FakeDirectory } from '@/lib/files/fake-folder'
-import { NotebookFolder } from '@/lib/files/folder'
+import { FakeServer } from '@/lib/files/fake-server'
 import { toJson } from '@/lib/files/format'
 import { extractInto, findMaterial, processParts, readPart, saveVideo } from '@/lib/files/intake'
 import { readNotebook } from '@/lib/files/notebook'
@@ -78,10 +77,10 @@ function fakeAi(lines: Line[], { jitter = 0, length = Infinity, fail = (_n: numb
   return { fetchImpl, log }
 }
 
-async function open(disk = new FakeDirectory()) {
-  if (!disk.files.has('설정.json')) disk.edit('설정.json', toJson({ version: 1, level: 'B1', model: 'm', memeLevel: 'spicy' } as never))
-  const folder = new NotebookFolder(disk.handle)
-  return { disk, store: new NotebookStore(folder, await readNotebook(folder), () => {}) }
+async function open(disk = new FakeServer()) {
+  if (!disk.has('설정.json')) disk.edit('설정.json', toJson({ version: 1, level: 'B1', model: 'm', memeLevel: 'spicy' } as never))
+  const files = disk.open()
+  return { disk, store: new NotebookStore(files, await readNotebook(files), () => {}) }
 }
 const options = (ai: { fetchImpl: unknown }) => ({ apiKey: 'k', fetchImpl: ai.fetchImpl as typeof fetch, retryDelays: [] })
 

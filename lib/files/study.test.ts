@@ -3,8 +3,7 @@ import { addBatch, linkMet } from '@/lib/domain/picking'
 import { stopPoint } from '@/lib/domain/progress'
 import type { MaterialExpression, MaterialFile, VocabFile } from '@/lib/domain/types'
 import { returnedWords } from '@/lib/domain/words'
-import { FakeDirectory } from '@/lib/files/fake-folder'
-import { NotebookFolder } from '@/lib/files/folder'
+import { FakeServer } from '@/lib/files/fake-server'
 import { parseMaterial, toJson } from '@/lib/files/format'
 import { addUsage, explainAnswer, findMaterial, saveAccepted, saveAnswers, savePick, saveStatus, saveStories } from '@/lib/files/intake'
 import { readNotebook } from '@/lib/files/notebook'
@@ -31,12 +30,12 @@ function material(count: number, wordIds: Record<string, string> = {}): Material
 }
 
 async function start(saved: MaterialFile, vocab?: VocabFile) {
-  const disk = new FakeDirectory()
+  const disk = new FakeServer()
   disk.edit('설정.json', toJson({ version: 1, level: 'B1', model: 'm', memeLevel: 'spicy' } as never))
   if (vocab) disk.edit('단어장.json', toJson(vocab))
-  ;(await disk.getDirectoryHandle('자료', { create: true })).edit(FILE, toJson(saved))
-  const folder = new NotebookFolder(disk.handle)
-  const store = new NotebookStore(folder, await readNotebook(folder), () => {})
+  disk.edit(`자료/${FILE}`, toJson(saved))
+  const files = disk.open()
+  const store = new NotebookStore(files, await readNotebook(files), () => {})
   return { store, disk, now: () => findMaterial(store.notebook, FILE)! }
 }
 
@@ -71,7 +70,7 @@ describe('차이 보기 (W5)', () => {
     const body = JSON.parse(String(fetchImpl.mock.calls[0][1]?.body))
     expect(body).toMatchObject({ model: 'm', store: false })
     expect(JSON.parse(body.input[1].text)).toMatchObject({ answer: 'other', original: ['word1'], sentence: 'Here is word1.', withAnswer: 'Here is other.' })
-    const read = parseMaterial(disk.directories.get('자료')!.files.get(FILE)!.text)
+    const read = parseMaterial(disk.text(`자료/${FILE}`)!)
     expect(read.ok && read.value.stories[0].answers).toEqual({
       'word1-1': { input: 'other', result: 'different', diffNote: '느낌이 달라요.', date: DAY },
     })
@@ -139,7 +138,7 @@ describe('왜 이 표현? (D30)', () => {
     expect(usage[1]).not.toHaveProperty('awkward')
     expect(usage[2]).toBeUndefined()
     expect(store.notebook.vocab.words.map(({ sentences }) => Boolean(sentences[0].usage))).toEqual([true, true, false, false])
-    expect(parseMaterial(disk.directories.get('자료')!.files.get(FILE)!.text).ok).toBe(true)
+    expect(parseMaterial(disk.text(`자료/${FILE}`)!).ok).toBe(true)
 
     // 다시 물으면 빠진 것만 묻고, 다 있으면 부르지 않는다.
     await addUsage(store, FILE, 'x2', options(explaining([row(3)], honest)))
@@ -227,7 +226,7 @@ describe('오타 정답 처리 (D33)', () => {
     expect(state().answer).toMatchObject({ input: 'wrod1', result: 'correct', accepted: true })
     expect(state().records).toEqual([{ ...before.records[0], result: 'correct' }])
     expect(state().review).toEqual(before.review)
-    expect(parseMaterial(disk.directories.get('자료')!.files.get(FILE)!.text).ok).toBe(true)
+    expect(parseMaterial(disk.text(`자료/${FILE}`)!).ok).toBe(true)
     await saveAccepted(store, FILE, 'x1', true)
     await saveAccepted(store, FILE, 'x1', false)
     expect(state()).toEqual(before)

@@ -1,9 +1,10 @@
 'use client'
 
 import { useId, useState } from 'react'
+import { ImportRecords } from '@/components/import-records'
 import { KeyLink } from '@/components/key-link'
 import { useMaterial } from '@/components/material-provider'
-import { brokenSettings, folderErrorText, useNotebook, type ChosenFolder } from '@/components/notebook-provider'
+import { storageErrorText, useNotebook } from '@/components/notebook-provider'
 import { RadioOption } from '@/components/radio-option'
 import { keyErrorText } from '@/components/screens/start-first'
 import { Segmented } from '@/components/segmented'
@@ -13,15 +14,15 @@ import { RadioGroup } from '@/components/ui/radio-group'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { MODELS } from '@/lib/ai/gemini'
 import { checkApiKey } from '@/lib/ai/key'
+import { today } from '@/lib/domain/dates'
 import { LEVELS, type SettingsFile } from '@/lib/domain/types'
+import { makeBackup } from '@/lib/files/backup'
 
 const LEVEL_OPTIONS = LEVELS.map((value) => ({ value, label: value }))
 
 interface SettingsSheetProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** 다른 폴더를 연 뒤 */
-  onFolder: () => void
 }
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
@@ -35,9 +36,9 @@ function Section({ id, title, children }: { id: string; title: string; children:
   )
 }
 
-export function SettingsSheet({ open, onOpenChange, onFolder }: SettingsSheetProps) {
+export function SettingsSheet({ open, onOpenChange }: SettingsSheetProps) {
   const uid = useId()
-  const { opened, store, apiKey, changeKey, choose, open: openFolder } = useNotebook()
+  const { opened, store, apiKey, changeKey, logout } = useNotebook()
   const { running } = useMaterial()
   const settings = opened?.notebook.settings
   const [saveError, setSaveError] = useState<string | null>(null)
@@ -51,36 +52,31 @@ export function SettingsSheet({ open, onOpenChange, onFolder }: SettingsSheetPro
     try {
       await store?.update(({ settings: now }) => (now ? { settings: { ...now, ...change } } : {}))
     } catch (error) {
-      setSaveError(folderErrorText(error))
+      setSaveError(storageErrorText(error))
     }
   }
 
-  const [folderError, setFolderError] = useState<string | null>(null)
-  /** 표현노트의 설정이 없는 폴더. 새로 시작할지 묻는다 (S3). */
-  const [fresh, setFresh] = useState<ChosenFolder | null>(null)
-
-  const enter = async (chosen: ChosenFolder, next: SettingsFile) => {
-    await openFolder(chosen, apiKey, next)
-    onFolder()
+  const backUp = () => {
+    if (!opened) return
+    const { name, text } = makeBackup(opened.files, today())
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = name
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 10_000)
   }
-  const changeFolder = async (work: () => Promise<void>) => {
-    setFolderError(null)
-    setFresh(null)
+
+  const [logoutError, setLogoutError] = useState(false)
+  const leave = async () => {
+    setLogoutError(false)
     try {
-      await work()
-    } catch (error) {
-      setFolderError(folderErrorText(error))
+      await logout()
+      onOpenChange(false)
+    } catch {
+      setLogoutError(true)
     }
   }
-  const pickAnother = () =>
-    changeFolder(async () => {
-      const chosen = await choose()
-      if (!chosen) return
-      const broken = brokenSettings(chosen)
-      if (broken) setFolderError(broken)
-      else if (chosen.notebook.settings) await enter(chosen, chosen.notebook.settings)
-      else setFresh(chosen)
-    })
 
   const stopEditingKey = () => {
     setEditingKey(false)
@@ -172,33 +168,25 @@ export function SettingsSheet({ open, onOpenChange, onFolder }: SettingsSheetPro
             <KeyLink />
           </Section>
 
-          <Section id={`${uid}-folder`} title="폴더">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-              <span className="text-base">{opened?.folder.name}</span>
-              <Button type="button" variant="outline" onClick={() => void pickAnother()}>
-                바꾸기
+          <Section id={`${uid}-records`} title="내 기록">
+            <div>
+              <Button type="button" variant="outline" onClick={backUp}>
+                백업 파일로 내보내기
               </Button>
             </div>
-            {running ? <p>지금 하는 분석은 폴더를 바꾸면 멈춰요. 저장된 문장은 그 폴더에 남아요.</p> : null}
-            {fresh && settings ? (
-              <div className="flex flex-col gap-3 rounded-lg border p-4">
-                <p>
-                  {fresh.folder.name} 폴더에는 표현노트의 {fresh.notebook.exists ? '설정이' : '파일이'} 없어요. 지금 수준과
-                  모델로 여기서 시작할까요?
-                </p>
-                <div className="flex flex-wrap gap-3">
-                  <Button type="button" onClick={() => void changeFolder(() => enter(fresh, settings))}>
-                    여기서 시작하기
-                  </Button>
-                  <Button type="button" variant="ghost" onClick={() => setFresh(null)}>
-                    취소
-                  </Button>
-                </div>
-              </div>
-            ) : null}
-            {folderError ? <p role="alert">{folderError}</p> : null}
+            {running ? <p>지금 하는 분석이 끝난 뒤에 가져올 수 있어요.</p> : <ImportRecords />}
           </Section>
 
+          <Section id={`${uid}-account`} title="계정">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+              <span className="min-w-0 text-base break-words">{opened?.files.email}</span>
+              <Button type="button" variant="outline" onClick={() => void leave()}>
+                로그아웃
+              </Button>
+            </div>
+            <p className="text-base text-muted-foreground">로그아웃해도 API 키는 이 브라우저에 남아요.</p>
+            {logoutError ? <p role="alert">로그아웃하지 못했어요. 다시 해 주세요.</p> : null}
+          </Section>
         </div>
       </SheetContent>
     </Sheet>

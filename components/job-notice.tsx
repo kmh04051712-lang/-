@@ -107,7 +107,7 @@ function errorCopy(error: JobError): ErrorCopy {
       return { icon, text: `답이 약속한 형식이 아니라서 쓰지 않았어요. ${TRY_AGAIN} (${message})` }
     case 'unfinished':
       return { icon, text: '이 부분은 받아쓰지 못했어요. 다른 부분은 그대로 공부할 수 있어요.' }
-    case 'folder':
+    case 'storage':
       return { icon, text: message }
     default:
       return { icon, text: `알 수 없는 이유로 실패했어요. ${TRY_AGAIN} (${message})` }
@@ -137,10 +137,10 @@ export function JobRunning({ job }: { job: Job }) {
           : long
             ? `부분 ${job.part}: ${job.reading ? '영상을 읽는 중이에요.' : '표현을 고르는 중이에요.'} 끝난 부분은 먼저 공부할 수 있어요.`
             : job.fileName
-              ? '표현을 고르는 중이에요. 문장은 폴더에 저장했어요.'
+              ? '표현을 고르는 중이에요. 문장은 저장했어요.'
               : job.request?.kind === 'video'
                 ? `영상을 읽는 중이에요. ${formatTime(job.request.input.from)} ~ ${formatTime(job.request.input.to)}`
-                : '문장을 폴더에 저장하는 중이에요.'}
+                : '문장을 저장하는 중이에요.'}
       </Notice>
     </div>
   )

@@ -65,7 +65,7 @@ const review: ReviewFile = REVIEW_FILE
 
 export const BROKEN_EXAMPLE = materialPath('2026-12-27_출근길 대화.json')
 
-/** 저장 시험에 쓰는 파일. 마지막 하나는 일부러 깨뜨린 것이다. */
+/** 자동 시험에 쓰는 파일. 마지막 하나는 일부러 깨뜨린 것이다. */
 export const EXAMPLE_FILES: { path: string; text: string }[] = [
   { path: SETTINGS, text: toJson(settings) },
   { path: VOCAB, text: toJson(vocab) },

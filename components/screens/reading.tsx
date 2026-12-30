@@ -106,8 +106,8 @@ export function Reading({ job, input, openSettings, onRetry, onExtract, onStudy,
       {error ? null : (
         <p className="text-base text-muted-foreground">
           {material
-            ? `닫아도 받아쓴 문장은 폴더에 남아 있어요.${long ? ' 다시 열면 남은 부분만 이어서 해요.' : ''}`
-            : '받아쓰기가 끝나면 바로 폴더에 저장해요. 그전에 닫으면 처음부터 다시 읽어야 해요.'}
+            ? `닫아도 받아쓴 문장은 저장돼 있어요.${long ? ' 다시 열면 남은 부분만 이어서 해요.' : ''}`
+            : '받아쓰기가 끝나면 바로 저장해요. 그전에 닫으면 처음부터 다시 읽어야 해요.'}
         </p>
       )}
     </ScreenFrame>

@@ -21,12 +21,9 @@ export function FilesHeader({ active, go }: FilesHeaderProps) {
           <TabsTrigger value="vocab">단어장 {opened?.notebook.vocab.words.length ?? 0}</TabsTrigger>
         </TabsList>
       </Tabs>
-      <div className="flex items-center gap-4">
-        <span className="text-base text-muted-foreground">{opened?.folder.name}</span>
-        <Button type="button" variant="outline" onClick={() => void refresh()}>
-          새로 읽기
-        </Button>
-      </div>
+      <Button type="button" variant="outline" onClick={() => void refresh()}>
+        새로 읽기
+      </Button>
     </div>
   )
 }

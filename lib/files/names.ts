@@ -30,3 +30,16 @@ export function materialFileName(date: DateString, title: string, existing: Iter
     if (!taken.has(name.toLowerCase())) return name
   }
 }
+
+/** 앱이 쓰는 경로인지. 서버와 가져오기에서 다른 이름은 받지 않는다. */
+export function isNotebookPath(path: string): boolean {
+  if ([SETTINGS, VOCAB, STUDY_LOG, REVIEW].includes(path)) return true
+  const [directory, name, ...rest] = path.split('/')
+  return (
+    directory === MATERIALS &&
+    rest.length === 0 &&
+    name !== undefined &&
+    name.length <= 200 &&
+    /^[^\\:*?"<>|\u0000-\u001f\u007f]+\.json$/i.test(name)
+  )
+}

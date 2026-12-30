@@ -2,115 +2,77 @@
 
 import { useState } from 'react'
 import { Bear } from '@/components/bear'
-import { brokenSettings, folderErrorText, useNotebook } from '@/components/notebook-provider'
+import { useNotebook } from '@/components/notebook-provider'
 import { Notice } from '@/components/notice'
 import { ScreenFrame } from '@/components/screen-frame'
 import { Button } from '@/components/ui/button'
 import { TITLES } from '@/lib/copy'
-import type { ScreenProps } from '@/lib/screens'
 
-export function StartReopen({ go }: ScreenProps) {
-  const { lastFolderName, apiKey, choose, open } = useNotebook()
-  const [error, setError] = useState<string | null>(null)
-  const [emptyFolder, setEmptyFolder] = useState<string | null>(null)
+/** 로그인하기 전 */
+export function StartSignIn() {
+  const { startProblem, login } = useNotebook()
+  const [leaving, setLeaving] = useState(false)
 
-  const reopen = async () => {
-    setError(null)
-    setEmptyFolder(null)
-    try {
-      const chosen = await choose()
-      if (!chosen) return
-      const broken = brokenSettings(chosen)
-      const { settings, exists } = chosen.notebook
-      if (broken) setError(broken)
-      else if (!exists) setEmptyFolder(chosen.folder.name)
-      else if (!settings) go('0-1')
-      else {
-        await open(chosen, apiKey, settings)
-        go('1-1')
-      }
-    } catch (caught) {
-      setError(folderErrorText(caught))
-    }
-  }
-
-  if (emptyFolder !== null) {
-    return (
-      <ScreenFrame srTitle="다시 열기" narrow className="pt-12">
-        <Notice
-          icon={<Bear mood="curious" />}
-          actions={
-            <>
-              <Button type="button" onClick={reopen}>
-                폴더 다시 고르기
-              </Button>
-              <Button type="button" variant="ghost" onClick={() => go('0-1')}>
-                여기서 새로 시작하기
-              </Button>
-            </>
-          }
-        >
-          {emptyFolder} 폴더에는 표현노트의 파일이 없어요. 여기서 새로 시작할까요?
-        </Notice>
-      </ScreenFrame>
-    )
+  const go = async () => {
+    setLeaving(true)
+    await login()
+    setLeaving(false)
   }
 
   return (
-    <ScreenFrame srTitle="다시 열기" narrow className="pt-12">
+    <ScreenFrame srTitle="로그인" narrow className="gap-8 pt-12">
+      <div className="flex flex-col gap-1">
+        <p className="text-[28px] leading-tight font-bold text-balance">영상과 글에서 만난 영어 표현을 내 것으로 만들어요.</p>
+        <p className="text-xl">로그인하면 어느 기기에서든 이어서 공부할 수 있어요.</p>
+      </div>
       <Notice
-        icon={<Bear />}
-        title={TITLES.reopen}
+        icon={<Bear mood="hello" />}
         actions={
-          <>
-            <Button type="button" onClick={reopen}>
-              이 폴더 다시 열기
-            </Button>
-            <Button type="button" variant="ghost" onClick={reopen}>
-              다른 폴더 고르기
-            </Button>
-          </>
+          <Button type="button" size="lg" disabled={leaving} onClick={() => void go()}>
+            Google로 로그인
+          </Button>
         }
       >
-        지난번 폴더: {lastFolderName}. 기록을 이어 가려면 같은 폴더를 한 번 골라 주세요.
+        {startProblem ? <p role="alert">{startProblem}</p> : '기록은 Google 계정마다 따로 저장돼요.'}
       </Notice>
-      {error ? (
-        <p role="alert" className="rounded-xl border bg-state-form p-6">
-          {error}
-        </p>
-      ) : null}
     </ScreenFrame>
   )
 }
 
-export function StartUnsupported() {
-  const [copied, setCopied] = useState(false)
-  const address = window.location.origin
+/** 로그인은 했지만 내 계정이 아니거나, 기록을 읽지 못했다. */
+export function StartBlocked() {
+  const { start, startProblem, logout, restart } = useNotebook()
+  const [error, setError] = useState<string | null>(null)
+  const forbidden = start === 'forbidden'
 
-  const copy = async () => {
+  const leave = async () => {
+    setError(null)
     try {
-      await navigator.clipboard.writeText(address)
+      await logout()
     } catch {
-      return
+      setError('로그아웃하지 못했어요. 다시 해 주세요.')
     }
-    setCopied(true)
   }
 
   return (
-    <ScreenFrame srTitle="지원하지 않는 브라우저" narrow className="pt-12">
+    <ScreenFrame srTitle={forbidden ? '쓸 수 없는 계정' : '기록을 열지 못함'} narrow className="pt-12">
       <Notice
         icon={<Bear mood="trouble" />}
-        title={TITLES.unsupported}
+        title={forbidden ? TITLES.forbidden : TITLES.notOpened}
         actions={
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-            <span className="text-base font-bold">{address}</span>
-            <Button type="button" variant="outline" onClick={copy}>
-              {copied ? '복사했어요' : '주소 복사'}
+          <>
+            {forbidden ? null : (
+              <Button type="button" onClick={() => void restart()}>
+                다시 시도
+              </Button>
+            )}
+            <Button type="button" variant={forbidden ? 'default' : 'ghost'} onClick={() => void leave()}>
+              다른 계정으로 로그인
             </Button>
-          </div>
+          </>
         }
       >
-        이 브라우저는 폴더에 저장하는 기능이 없어요. Chrome이나 Edge에서 같은 주소를 열어 주세요.
+        <p role="alert">{error ?? startProblem ?? '이 앱을 쓰도록 허용된 계정이 아니에요. 허용된 Google 계정으로 다시 로그인해 주세요.'}</p>
       </Notice>
     </ScreenFrame>
   )

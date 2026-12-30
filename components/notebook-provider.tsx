@@ -1,97 +1,157 @@
 'use client'
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { finishSignIn, signIn, signOut } from '@/lib/auth/client'
 import type { SettingsFile } from '@/lib/domain/types'
-import { canUseFolders, loadLocal, pickFolder, rememberApiKey, rememberFolderName } from '@/lib/files/browser'
-import type { NotebookFolder } from '@/lib/files/folder'
+import { replaceWith, type Backup } from '@/lib/files/backup'
 import { SETTINGS } from '@/lib/files/names'
-import { readNotebook, saveSettings, type Notebook } from '@/lib/files/notebook'
+import { readNotebook, toFiles, type Notebook } from '@/lib/files/notebook'
+import { NotebookFiles, StorageError } from '@/lib/files/remote'
 import { NotebookStore } from '@/lib/files/store'
+import { forgetOldFolder, loadApiKey, rememberApiKey } from '@/lib/local'
 
-/** 골랐지만 아직 열지 않은 폴더 */
-export interface ChosenFolder {
-  folder: NotebookFolder
+/** 저장소와 거기서 읽은 내용 */
+export interface OpenNotebook {
+  files: NotebookFiles
   notebook: Notebook
 }
 
-/** checking: 브라우저와 로컬 저장소를 보기 전 */
-export type StartKind = 'checking' | 'unsupported' | 'first' | 'reopen'
+/** checking: 로그인과 기록을 확인하는 중, first: 키나 수준이 아직 없음, failed: 기록을 열지 못함 */
+export type StartKind = 'checking' | 'signed-out' | 'forbidden' | 'failed' | 'first'
 
 interface NotebookContextValue {
   start: StartKind
-  /** 지난번에 연 폴더의 이름 */
-  lastFolderName: string
+  /** 시작 화면에 보일 이유. 로그인이나 읽기에 실패했을 때 있다. */
+  startProblem: string | null
   apiKey: string
-  /** 고른 폴더. 처음 설정으로 넘어가도 다시 고르지 않게 들고 있는다. */
-  chosen: ChosenFolder | null
-  /** 열린 폴더와 그 내용 */
-  opened: ChosenFolder | null
-  /** 열린 폴더를 읽고 쓰는 곳. 폴더를 바꾸기 전까지 같은 것이다. */
+  /** 읽었지만 아직 시작하지 않은 기록 */
+  loaded: OpenNotebook | null
+  /** 열린 기록과 그 내용 */
+  opened: OpenNotebook | null
+  /** 열린 기록을 읽고 쓰는 곳. 로그아웃하거나 기록을 통째로 바꾸기 전까지 같은 것이다. */
   store: NotebookStore | null
-  /** 폴더를 다시 읽지 못한 이유 */
+  /** 다시 읽지 못한 이유 */
   problem: string | null
-  choose: () => Promise<ChosenFolder | null>
-  open: (chosen: ChosenFolder, apiKey: string, settings: SettingsFile) => Promise<void>
+  login: () => Promise<void>
+  logout: () => Promise<void>
+  /** 처음부터 다시 확인한다. */
+  restart: () => Promise<void>
+  open: (loaded: OpenNotebook, apiKey: string, settings: SettingsFile) => Promise<void>
+  /** 지금 기록을 백업의 기록으로 바꾼다. 열려 있었으면 다시 연다. */
+  replace: (files: Backup['files']) => Promise<void>
   /** 확인한 키로 바꾼다. */
   changeKey: (apiKey: string) => void
   refresh: () => Promise<void>
-  close: () => void
 }
 
 const NotebookContext = createContext<NotebookContextValue | null>(null)
 
-/** 폴더를 고르거나 읽고 쓰다가 난 오류를 다음 행동이 있는 안내로 바꾼다. */
-export function folderErrorText(error: unknown): string {
+/** 기록을 읽고 쓰다가 난 오류를 다음 행동이 있는 안내로 바꾼다. */
+export function storageErrorText(error: unknown): string {
+  if (error instanceof StorageError) {
+    if (error.kind === 'offline') return '저장소에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요. 계속되면 새로고침해 주세요.'
+    if (error.kind === 'signed-out') return '로그인이 풀려서 저장하지 못했어요. 새로고침해서 다시 로그인해 주세요.'
+    if (error.kind === 'forbidden') return '이 계정으로는 기록을 열 수 없어요. 로그아웃하고 다른 계정으로 로그인해 주세요.'
+    if (error.kind === 'too-large') return '한 번에 저장하기에는 기록이 너무 커요. 저장하지 않았어요.'
+    return '저장소에 문제가 생겨서 저장하거나 읽지 못했어요. 잠시 뒤에 다시 해 주세요.'
+  }
   const name = error instanceof Error ? error.name : ''
-  if (name === 'NotAllowedError') return '폴더를 쓸 수 있게 허용해 주세요. 폴더를 다시 고르면 브라우저가 한 번 더 물어봐요.'
-  if (name === 'NotFoundError') return '폴더를 찾을 수 없어요. 옮기거나 지웠다면 폴더를 다시 골라 주세요.'
-  if (name === 'QuotaExceededError') return '저장할 공간이 모자라요. 디스크의 빈 공간을 확인해 주세요.'
-  if (name === 'FileChangedError') return '다른 탭이나 편집기에서 파일이 바뀌어서 덮어쓰지 않았어요. 폴더를 다시 골라 주세요.'
-  if (name === 'BrokenFileError') return '읽을 수 없는 파일이라 덮어쓰지 않았어요. 파일을 고친 뒤 다시 읽어 주세요.'
-  return `폴더를 읽거나 쓰지 못했어요. 폴더를 다시 골라 주세요. (${error instanceof Error ? error.message : String(error)})`
+  if (name === 'FileChangedError') return '다른 기기나 탭에서 기록이 바뀌어서 덮어쓰지 않았어요. 다시 해 주세요.'
+  if (name === 'BrokenFileError') return '읽을 수 없는 파일이라 덮어쓰지 않았어요. 설정에서 백업을 가져와 되돌릴 수 있어요.'
+  return `기록을 읽거나 쓰지 못했어요. 다시 해 주세요. (${error instanceof Error ? error.message : String(error)})`
 }
+
+const LOGIN_FAILED = '로그인하지 못했어요. 다시 해 주세요.'
 
 export function NotebookProvider({ children }: { children: ReactNode }) {
   const [start, setStart] = useState<StartKind>('checking')
-  const [lastFolderName, setLastFolderName] = useState('')
+  const [startProblem, setStartProblem] = useState<string | null>(null)
   const [apiKey, setApiKey] = useState('')
-  const [chosen, setChosen] = useState<ChosenFolder | null>(null)
-  const [opened, setOpened] = useState<ChosenFolder | null>(null)
+  const [loaded, setLoaded] = useState<OpenNotebook | null>(null)
+  const [opened, setOpened] = useState<OpenNotebook | null>(null)
   const [store, setStore] = useState<NotebookStore | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
 
-  useEffect(() => {
-    const local = loadLocal()
-    setLastFolderName(local.folderName)
-    setApiKey(local.apiKey)
-    if (!canUseFolders()) setStart('unsupported')
-    else setStart(local.folderName && local.apiKey ? 'reopen' : 'first')
-  }, [])
-
-  const choose = useCallback(async () => {
-    const folder = await pickFolder()
-    if (!folder) return null
-    const next = { folder, notebook: await readNotebook(folder) }
-    setChosen(next)
-    return next
-  }, [])
-
-  const open = useCallback(async ({ folder, notebook }: ChosenFolder, key: string, settings: SettingsFile) => {
-    if (settings !== notebook.settings) await saveSettings(folder, settings)
-    rememberApiKey(key)
-    rememberFolderName(folder.name)
-    setApiKey(key)
-    setLastFolderName(folder.name)
+  const show = useCallback((files: NotebookFiles, notebook: Notebook) => {
     setProblem(null)
-    setChosen(null)
-    const ready = { ...notebook, exists: true, settings }
+    setLoaded(null)
     setStore(
-      new NotebookStore(folder, ready, (next) =>
-        setOpened((now) => (now?.folder === folder ? { folder, notebook: next } : now)),
+      new NotebookStore(files, notebook, (next) =>
+        setOpened((now) => (now?.files === files ? { files, notebook: next } : now)),
       ),
     )
-    setOpened({ folder, notebook: ready })
+    setOpened({ files, notebook })
   }, [])
+
+  const restart = useCallback(async () => {
+    setStart('checking')
+    setStartProblem(null)
+    setLoaded(null)
+    setOpened(null)
+    setStore(null)
+    const key = loadApiKey()
+    setApiKey(key)
+    try {
+      if (!(await finishSignIn())) setStartProblem(LOGIN_FAILED)
+      const files = new NotebookFiles()
+      const notebook = await readNotebook(files)
+      setStartProblem(null)
+      if (notebook.settings && key) return show(files, notebook)
+      setLoaded({ files, notebook })
+      setStart('first')
+    } catch (error) {
+      const kind = error instanceof StorageError ? error.kind : null
+      if (kind === 'signed-out' || kind === 'forbidden') return setStart(kind)
+      setStartProblem(storageErrorText(error))
+      setStart('failed')
+    }
+  }, [show])
+
+  useEffect(() => {
+    forgetOldFolder()
+    void restart()
+  }, [restart])
+
+  const login = useCallback(async () => {
+    setStartProblem(null)
+    try {
+      await signIn()
+    } catch {
+      setStartProblem(LOGIN_FAILED)
+    }
+  }, [])
+
+  const logout = useCallback(async () => {
+    await signOut()
+    await restart()
+  }, [restart])
+
+  const open = useCallback(
+    async ({ files, notebook }: OpenNotebook, key: string, settings: SettingsFile) => {
+      if (settings !== notebook.settings) await files.write(toFiles({ settings }))
+      rememberApiKey(key)
+      setApiKey(key)
+      show(files, { ...notebook, exists: true, settings })
+    },
+    [show],
+  )
+
+  const replace = useCallback(
+    async (incoming: Backup['files']) => {
+      const current = opened ?? loaded
+      if (!current) return
+      const { files } = current
+      try {
+        await replaceWith(files, incoming)
+      } finally {
+        // 도중에 끊겨도 화면은 저장된 내용과 같아야 한다.
+        const notebook = await readNotebook(files)
+        if (opened && notebook.settings) show(files, notebook)
+        else setLoaded({ files, notebook })
+      }
+    },
+    [opened, loaded, show],
+  )
 
   const changeKey = useCallback((key: string) => {
     rememberApiKey(key)
@@ -104,21 +164,13 @@ export function NotebookProvider({ children }: { children: ReactNode }) {
       await store.refresh()
       setProblem(null)
     } catch (error) {
-      setProblem(folderErrorText(error))
+      setProblem(storageErrorText(error))
     }
   }, [store])
 
-  const close = useCallback(() => {
-    setOpened(null)
-    setStore(null)
-    setChosen(null)
-    setProblem(null)
-    setStart('reopen')
-  }, [])
-
   const value = useMemo<NotebookContextValue>(
-    () => ({ start, lastFolderName, apiKey, chosen, opened, store, problem, choose, open, changeKey, refresh, close }),
-    [start, lastFolderName, apiKey, chosen, opened, store, problem, choose, open, changeKey, refresh, close],
+    () => ({ start, startProblem, apiKey, loaded, opened, store, problem, login, logout, restart, open, replace, changeKey, refresh }),
+    [start, startProblem, apiKey, loaded, opened, store, problem, login, logout, restart, open, replace, changeKey, refresh],
   )
 
   return <NotebookContext.Provider value={value}>{children}</NotebookContext.Provider>
@@ -130,10 +182,8 @@ export function useNotebook(): NotebookContextValue {
   return value
 }
 
-/** 설정이 깨졌으면 새로 쓸 수 없으므로 열지 않는다. 그 이유를 돌려준다. */
-export function brokenSettings({ notebook }: ChosenFolder): string | null {
-  const broken = notebook.broken.find(({ path }) => path === SETTINGS)
-  return broken
-    ? `${SETTINGS}: ${broken.reason} 파일은 건드리지 않았어요. 파일을 고치거나 다른 곳으로 옮긴 뒤 폴더를 다시 골라 주세요.`
-    : null
+/** 설정이 깨졌으면 새로 쓸 수 없다. 그 이유를 돌려준다. */
+export function brokenSettings({ broken }: Notebook): string | null {
+  const found = broken.find(({ path }) => path === SETTINGS)
+  return found ? `${SETTINGS}: ${found.reason} 파일은 건드리지 않았어요. 백업이 있으면 아래에서 가져와 주세요.` : null
 }

@@ -16,8 +16,7 @@ import {
   type ReviewState,
 } from '@/lib/domain/review'
 import type { MaterialFile, ReviewFile, ReviewInterval, VocabWord } from '@/lib/domain/types'
-import { FakeDirectory } from '@/lib/files/fake-folder'
-import { NotebookFolder } from '@/lib/files/folder'
+import { FakeServer } from '@/lib/files/fake-server'
 import { parseReview, parseVocab, toJson } from '@/lib/files/format'
 import { explainReview, saveReviewAnswers, saveReviewStart } from '@/lib/files/intake'
 import { readNotebook } from '@/lib/files/notebook'
@@ -259,19 +258,19 @@ describe('저장 (R4, D33)', () => {
   })
 
   it('파일에 저장하고, 새로 열면 이어지며, 차이 설명은 단어장의 문장에 한 번만 묻는다 (D14)', async () => {
-    const disk = new FakeDirectory()
+    const disk = new FakeServer()
     disk.edit('설정.json', toJson({ version: 1, level: 'B1', model: 'm', memeLevel: 'spicy' } as never))
     disk.edit('단어장.json', toJson({ version: 1, words: [word(1, '2027-01-02'), word(5, '2027-01-03')] } as never))
     const open = async () => {
-      const folder = new NotebookFolder(disk.handle)
-      return new NotebookStore(folder, await readNotebook(folder), () => {})
+      const files = disk.open()
+      return new NotebookStore(files, await readNotebook(files), () => {})
     }
     let store = await open()
     await saveReviewStart(store, DAY)
     await saveReviewAnswers(store, ['word1-1'], { inputs: { 'word1-1': ['other'] }, hinted: [] }, DAY)
     // 두 번 눌러도 다음 대목이 채점되지 않는다.
     await saveReviewAnswers(store, ['word1-1'], { inputs: {}, hinted: [] }, DAY)
-    expect(parseReview(disk.files.get('복습.json')!.text)).toMatchObject({ ok: true })
+    expect(parseReview(disk.text('복습.json')!)).toMatchObject({ ok: true })
 
     store = await open()
     expect(Object.keys(openReview(store.notebook)!.answers)).toEqual(['word1-1'])
@@ -284,7 +283,7 @@ describe('저장 (R4, D33)', () => {
     await explainReview(store, 'word1-1', options)
     await explainReview(store, 'word1-1', options)
     expect(fetchImpl).toHaveBeenCalledTimes(1)
-    const vocab = parseVocab(disk.files.get('단어장.json')!.text)
+    const vocab = parseVocab(disk.text('단어장.json')!)
     expect(vocab.ok && vocab.value.words[0].sentences[0].diffs).toEqual([{ input: 'other', note: '느낌이 달라요.' }])
   })
 })

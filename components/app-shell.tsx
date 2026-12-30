@@ -11,7 +11,7 @@ import { IntakeText } from '@/components/screens/intake-text'
 import { IntakeVideo } from '@/components/screens/intake-video'
 import { Review } from '@/components/screens/review'
 import { StartFirst } from '@/components/screens/start-first'
-import { StartReopen, StartUnsupported } from '@/components/screens/start-other'
+import { StartBlocked, StartSignIn } from '@/components/screens/start-other'
 import { StoryPick } from '@/components/screens/story-pick'
 import { VocabList } from '@/components/screens/vocab-list'
 import type { ScreenId, ScreenProps } from '@/lib/screens'
@@ -19,8 +19,8 @@ import { cn } from '@/lib/utils'
 
 const SCREENS: Record<ScreenId, (props: ScreenProps) => ReactElement> = {
   '0-1': StartFirst,
-  '0-2': StartReopen,
-  '0-3': () => <StartUnsupported />,
+  '0-2': StartSignIn,
+  '0-3': StartBlocked,
   '1-1': IntakeText,
   '1-2': IntakeVideo,
   // 읽는 중과 실패는 넣기 화면 안에서 보여주고, 끊긴 대화는 쪽과 길이에 따라 내용만 바뀐다.
@@ -33,11 +33,13 @@ const SCREENS: Record<ScreenId, (props: ScreenProps) => ReactElement> = {
   '4-1': Review,
 }
 
-/** 폴더를 열기 전에는 시작 화면만 보인다. */
-function startScreen(start: StartKind, wanted: ScreenId): ScreenId | null {
-  if (start === 'checking') return null
-  if (start === 'unsupported') return '0-3'
-  return start === 'first' || wanted === '0-1' ? '0-1' : '0-2'
+/** 기록을 열기 전에는 시작 화면만 보인다. */
+const START_SCREENS: Record<StartKind, ScreenId | null> = {
+  checking: null,
+  'signed-out': '0-2',
+  forbidden: '0-3',
+  failed: '0-3',
+  first: '0-1',
 }
 
 export function AppShell() {
@@ -53,7 +55,7 @@ export function AppShell() {
 
   const openSettings = useCallback(() => setSettingsOpen(true), [])
 
-  const screen = opened ? wanted : startScreen(start, wanted)
+  const screen = opened ? wanted : START_SCREENS[start]
   const showMaterials = screen === '2-1' && (opened?.notebook.materials.length ?? 0) > 0
   const Screen = screen ? SCREENS[screen] : null
 
@@ -67,8 +69,14 @@ export function AppShell() {
     >
       <TopBar screen={screen ?? '0-2'} go={go} openSettings={openSettings} />
       {showMaterials ? <MaterialPanel /> : null}
-      {Screen ? <Screen go={go} openSettings={openSettings} /> : null}
-      <SettingsSheet key={opened?.folder.name} open={settingsOpen} onOpenChange={setSettingsOpen} onFolder={() => go('1-1')} />
+      {Screen ? (
+        <Screen go={go} openSettings={openSettings} />
+      ) : (
+        <p role="status" className="px-6 pt-12 text-center text-base text-muted-foreground">
+          기록을 불러오는 중이에요.
+        </p>
+      )}
+      <SettingsSheet open={settingsOpen} onOpenChange={setSettingsOpen} />
     </div>
   )
 }

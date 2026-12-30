@@ -2,8 +2,9 @@
 
 import { useId, useState } from 'react'
 import { Bear } from '@/components/bear'
+import { ImportRecords } from '@/components/import-records'
 import { KeyLink } from '@/components/key-link'
-import { brokenSettings, folderErrorText, useNotebook } from '@/components/notebook-provider'
+import { brokenSettings, storageErrorText, useNotebook } from '@/components/notebook-provider'
 import { RadioOption } from '@/components/radio-option'
 import { ScreenFrame } from '@/components/screen-frame'
 import { Button } from '@/components/ui/button'
@@ -25,8 +26,8 @@ export function keyErrorText(error: unknown): string {
 
 export function StartFirst({ go }: ScreenProps) {
   const keyId = useId()
-  const { apiKey, chosen, choose, open } = useNotebook()
-  const [folderError, setFolderError] = useState<string | null>(null)
+  const { apiKey, loaded, open } = useNotebook()
+  const [startError, setStartError] = useState<string | null>(null)
   const [keyText, setKeyText] = useState(apiKey)
   const [confirmedKey, setConfirmedKey] = useState(apiKey)
   const [keyError, setKeyError] = useState<string | null>(null)
@@ -36,24 +37,13 @@ export function StartFirst({ go }: ScreenProps) {
 
   const key = keyText.trim()
   const keyConfirmed = key !== '' && key === confirmedKey
-  const broken = chosen ? brokenSettings(chosen) : null
-  const folder = broken ? null : chosen
-  const level = pickedLevel ?? folder?.notebook.settings?.level ?? null
+  const broken = loaded ? brokenSettings(loaded.notebook) : null
+  const level = pickedLevel ?? loaded?.notebook.settings?.level ?? null
 
   const missing = [
-    folder ? null : '기록 폴더',
     keyConfirmed ? null : 'API 키',
     level ? null : '영어 수준',
   ].filter((name): name is string => name !== null)
-
-  const pick = async () => {
-    setFolderError(null)
-    try {
-      await choose()
-    } catch (error) {
-      setFolderError(folderErrorText(error))
-    }
-  }
 
   const confirmKey = async () => {
     setChecking(true)
@@ -69,19 +59,19 @@ export function StartFirst({ go }: ScreenProps) {
   }
 
   const begin = async () => {
-    if (!folder || !level || !keyConfirmed) return
+    if (!loaded || broken || !level || !keyConfirmed) return
     setStarting(true)
-    setFolderError(null)
-    const saved = folder.notebook.settings
+    setStartError(null)
+    const saved = loaded.notebook.settings
     const settings =
       saved?.level === level
         ? saved
         : { version: FILE_VERSION, model: MODELS[0], memeLevel: 'spicy' as const, ...saved, level }
     try {
-      await open(folder, key, settings)
+      await open(loaded, key, settings)
       go('1-1')
     } catch (error) {
-      setFolderError(folderErrorText(error))
+      setStartError(storageErrorText(error))
       setStarting(false)
     }
   }
@@ -90,31 +80,12 @@ export function StartFirst({ go }: ScreenProps) {
     <ScreenFrame srTitle="처음 한 번" narrow className="gap-8 pt-12">
       <div className="flex flex-col gap-1">
         <p className="text-[28px] leading-tight font-bold text-balance">영상과 글에서 만난 영어 표현을 내 것으로 만들어요.</p>
-        <p className="text-xl">공부한 기록은 내 컴퓨터의 폴더에 저장해요.</p>
+        <p className="text-xl">공부한 기록은 내 계정에 저장해요. 다른 기기에서도 이어서 할 수 있어요.</p>
       </div>
-
-      <section aria-labelledby="step-folder" className="flex flex-col gap-3 rounded-xl border bg-card p-6">
-        <h2 id="step-folder" className="text-base font-bold">
-          1. 기록을 둘 폴더
-        </h2>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-          <Button type="button" variant="outline" onClick={pick}>
-            폴더 고르기
-          </Button>
-          {folder ? (
-            <span className="flex items-center gap-3">
-              <span className="text-base">{folder.folder.name}</span>
-              <Bear mood="happy" face />
-              {folder.notebook.exists ? <span>전에 쓰던 기록이 있어요</span> : null}
-            </span>
-          ) : null}
-        </div>
-        {(folderError ?? broken) ? <p role="alert">{folderError ?? broken}</p> : null}
-      </section>
 
       <section aria-labelledby="step-key" className="flex flex-col gap-3 rounded-xl border bg-card p-6">
         <h2 id="step-key" className="text-base font-bold">
-          2. Gemini API 키
+          1. Gemini API 키
         </h2>
         <label htmlFor={keyId} className="sr-only">
           Gemini API 키
@@ -146,12 +117,12 @@ export function StartFirst({ go }: ScreenProps) {
           <KeyLink />
           <span className="text-base text-muted-foreground">구글 계정으로 로그인하면 키를 보거나 새로 만들 수 있어요.</span>
         </div>
-        <p className="text-base text-muted-foreground">키는 이 브라우저에만 저장돼요. 폴더에는 쓰지 않아요.</p>
+        <p className="text-base text-muted-foreground">키는 이 브라우저에만 저장돼요. 내 계정이나 서버에는 보내지 않아요.</p>
       </section>
 
       <section aria-labelledby="step-level" className="flex flex-col gap-3 rounded-xl border bg-card p-6">
         <h2 id="step-level" className="text-base font-bold">
-          3. 내 영어 수준
+          2. 내 영어 수준
         </h2>
         <RadioGroup
           aria-labelledby="step-level"
@@ -166,13 +137,22 @@ export function StartFirst({ go }: ScreenProps) {
       </section>
 
       <div className="flex flex-col gap-2">
-        <Button type="button" size="lg" className="self-start" disabled={missing.length > 0 || starting} onClick={begin}>
+        <Button type="button" size="lg" className="self-start" disabled={missing.length > 0 || broken !== null || starting} onClick={begin}>
           시작하기
         </Button>
         {missing.length > 0 ? (
           <p className="text-base text-muted-foreground">아직 비어 있어요: {missing.join(', ')}</p>
         ) : null}
+        {(startError ?? broken) ? <p role="alert">{startError ?? broken}</p> : null}
       </div>
+
+      <section aria-labelledby="step-import" className="flex flex-col gap-3 rounded-xl border bg-card p-6">
+        <h2 id="step-import" className="text-base font-bold">
+          전에 쓰던 기록이 있나요?
+        </h2>
+        <p className="text-base text-muted-foreground">가져와도 폴더의 원본은 그대로 있어요. 나중에 설정에서도 할 수 있어요.</p>
+        <ImportRecords />
+      </section>
     </ScreenFrame>
   )
 }

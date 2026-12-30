@@ -1,22 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import { TEXT_MATERIAL } from '@/lib/domain/types.examples'
 import { BROKEN_EXAMPLE, EXAMPLE_FILES } from '@/lib/files/examples'
-import { FakeDirectory } from '@/lib/files/fake-folder'
-import { NotebookFolder } from '@/lib/files/folder'
+import { FakeServer } from '@/lib/files/fake-server'
 import { parseMaterial, parseSettings, toJson } from '@/lib/files/format'
-import { readNotebook, saveMaterial, saveVocab } from '@/lib/files/notebook'
+import { readNotebook, toFiles } from '@/lib/files/notebook'
 
 async function example() {
-  const disk = new FakeDirectory()
-  const writer = new NotebookFolder(disk.handle)
-  for (const { path, text } of EXAMPLE_FILES) await writer.write(path, text)
-  const folder = new NotebookFolder(disk.handle)
-  return { disk, folder, notebook: await readNotebook(folder) }
+  const server = new FakeServer()
+  for (const { path, text } of EXAMPLE_FILES) server.edit(path, text)
+  const files = server.open()
+  return { server, files, notebook: await readNotebook(files) }
 }
 
 describe('readNotebook', () => {
-  it('빈 폴더는 기록이 없다고 알린다', async () => {
-    const notebook = await readNotebook(new NotebookFolder(new FakeDirectory().handle))
+  it('처음에는 기록이 없다고 알린다', async () => {
+    const notebook = await readNotebook(new FakeServer().open())
     expect(notebook).toMatchObject({ exists: false, settings: null, review: null, materials: [], broken: [] })
   })
 
@@ -35,25 +33,24 @@ describe('readNotebook', () => {
   })
 
   it('깨진 파일은 덮어쓰지 않고, 고친 뒤 다시 읽으면 쓸 수 있다', async () => {
-    const { disk, folder } = await example()
-    const fileName = BROKEN_EXAMPLE.split('/')[1]
-    const materials = disk.directories.get('자료')!
-    const before = materials.files.get(fileName)
-    await expect(saveMaterial(folder, fileName, TEXT_MATERIAL)).rejects.toMatchObject({ name: 'BrokenFileError' })
-    expect(materials.files.get(fileName)).toBe(before)
+    const { server, files } = await example()
+    const change = toFiles({ material: { fileName: BROKEN_EXAMPLE.split('/')[1], material: TEXT_MATERIAL } })
+    const before = server.text(BROKEN_EXAMPLE)
+    await expect(files.write(change)).rejects.toMatchObject({ name: 'BrokenFileError' })
+    expect(server.text(BROKEN_EXAMPLE)).toBe(before)
 
-    materials.edit(fileName, toJson(TEXT_MATERIAL))
-    expect((await readNotebook(folder)).broken).toEqual([])
-    await saveMaterial(folder, fileName, TEXT_MATERIAL)
+    server.edit(BROKEN_EXAMPLE, toJson(TEXT_MATERIAL))
+    expect((await readNotebook(files)).broken).toEqual([])
+    await files.write(change)
   })
 
   it('단어장이 깨지면 빈 단어장으로 덮어쓰지 않는다', async () => {
-    const { disk, folder } = await example()
-    disk.edit('단어장.json', '{"version":1}')
-    const notebook = await readNotebook(folder)
+    const { server, files } = await example()
+    server.edit('단어장.json', '{"version":1}')
+    const notebook = await readNotebook(files)
     expect(notebook.materials).toHaveLength(2)
-    await expect(saveVocab(folder, notebook.vocab)).rejects.toMatchObject({ name: 'BrokenFileError' })
-    expect(disk.files.get('단어장.json')?.text).toBe('{"version":1}')
+    await expect(files.write(toFiles({ vocab: notebook.vocab }))).rejects.toMatchObject({ name: 'BrokenFileError' })
+    expect(server.text('단어장.json')).toBe('{"version":1}')
   })
 })
 

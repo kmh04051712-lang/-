@@ -5,7 +5,7 @@ import { toJobError, useMaterial, type JobError } from '@/components/material-pr
 import { useNotebook } from '@/components/notebook-provider'
 import type { GeminiOptions } from '@/lib/ai/gemini'
 import { today } from '@/lib/domain/dates'
-import { folderErrorText } from '@/components/notebook-provider'
+import { storageErrorText } from '@/components/notebook-provider'
 import { draftInputs, EMPTY_DRAFT, type StoryDraft } from '@/lib/domain/blanks'
 import { currentBatch } from '@/lib/domain/picking'
 import { batchOf, withoutUsage } from '@/lib/domain/words'
@@ -93,7 +93,7 @@ export function StoryProvider({ children }: { children: ReactNode }) {
       await work()
       done?.()
     } catch (reason) {
-      setError(folderErrorText(reason))
+      setError(storageErrorText(reason))
     } finally {
       busy.current = false
       setSaving(false)

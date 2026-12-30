@@ -14,22 +14,23 @@ import { TITLES } from '@/lib/copy'
 import { materialProgress } from '@/lib/domain/progress'
 import type { ScreenProps } from '@/lib/screens'
 
-/** 탭을 열 때마다 폴더를 다시 읽는다. 다른 곳에서 고친 파일도 보이게 한다. */
+/** 탭을 열 때마다 다시 읽는다. 다른 기기에서 공부한 것도 보이게 한다. */
 export function useFreshNotebook() {
-  const { opened, problem, refresh, close } = useNotebook()
+  const { opened, problem, refresh } = useNotebook()
   useEffect(() => {
     void refresh()
   }, [refresh])
-  return { notebook: opened?.notebook, problem, close }
+  return { notebook: opened?.notebook, problem }
 }
 
-export function FolderProblem({ problem, onClose }: { problem: string; onClose: () => void }) {
+export function StorageNotice({ problem }: { problem: string }) {
+  const { refresh } = useNotebook()
   return (
     <Notice
       icon={<Bear mood="trouble" />}
       actions={
-        <Button type="button" onClick={onClose}>
-          폴더 다시 고르기
+        <Button type="button" onClick={() => void refresh()}>
+          다시 시도
         </Button>
       }
     >
@@ -39,7 +40,7 @@ export function FolderProblem({ problem, onClose }: { problem: string; onClose: 
 }
 
 export function FilesList({ go }: ScreenProps) {
-  const { notebook, problem, close } = useFreshNotebook()
+  const { notebook, problem } = useFreshNotebook()
   const { select } = useMaterial()
   const materials = notebook?.materials ?? []
   const broken = notebook?.broken ?? []
@@ -47,7 +48,7 @@ export function FilesList({ go }: ScreenProps) {
   return (
     <ScreenFrame srTitle="내 파일: 자료 목록">
       <FilesHeader active="files" go={go} />
-      {problem ? <FolderProblem problem={problem} onClose={close} /> : null}
+      {problem ? <StorageNotice problem={problem} /> : null}
 
       {materials.length > 0 ? (
         <div className="rounded-xl border bg-card px-3 py-2">

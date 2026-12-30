@@ -1,7 +1,7 @@
 'use client'
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { folderErrorText, useNotebook } from '@/components/notebook-provider'
+import { storageErrorText, useNotebook } from '@/components/notebook-provider'
 import { AiError, type AiErrorKind } from '@/lib/ai/errors'
 import { today } from '@/lib/domain/dates'
 import { addBatch } from '@/lib/domain/picking'
@@ -12,8 +12,8 @@ import { MAX_PART_SECONDS, type VideoInput } from '@/lib/domain/video'
 import { findMaterial, includeInto, processParts, readPart, savePick, saveText, saveVideo } from '@/lib/files/intake'
 
 export interface JobError {
-  /** folder: 폴더에 쓰지 못함, unfinished: 전에 실패해 이유를 모름. 나머지는 AI 요청의 실패 */
-  kind: AiErrorKind | 'folder' | 'unfinished'
+  /** storage: 저장하지 못함, unfinished: 전에 실패해 이유를 모름. 나머지는 AI 요청의 실패 */
+  kind: AiErrorKind | 'storage' | 'unfinished'
   message: string
   /** 영상의 일부만 저작권으로 막혔을 때, 몇 분까지 분석했는지 (D26) */
   analyzed?: number
@@ -104,7 +104,7 @@ const isAbort = (error: unknown) => error instanceof DOMException && error.name 
 export const toJobError = (error: unknown): JobError =>
   error instanceof AiError
     ? { kind: error.kind, message: error.detail }
-    : { kind: 'folder', message: folderErrorText(error) }
+    : { kind: 'storage', message: storageErrorText(error) }
 
 export function MaterialProvider({ children }: { children: ReactNode }) {
   const { opened, store, apiKey } = useNotebook()
@@ -120,7 +120,7 @@ export function MaterialProvider({ children }: { children: ReactNode }) {
   /** 첫 부분부터 막히면 저장된 자료가 없어, 앱이 열려 있는 동안만 여기에 적어 둔다. */
   const givenUp = useRef(new Set<string>())
 
-  // 폴더를 닫으면 하던 요청을 멈춘다. 문장은 이미 저장돼 있다.
+  // 기록을 닫으면 하던 요청을 멈춘다. 문장은 이미 저장돼 있다.
   useEffect(
     () => () => {
       active.current?.abort()
@@ -301,7 +301,7 @@ export function MaterialProvider({ children }: { children: ReactNode }) {
     try {
       await work()
     } catch (error) {
-      setPickError(folderErrorText(error))
+      setPickError(storageErrorText(error))
     }
   }, [])
 
