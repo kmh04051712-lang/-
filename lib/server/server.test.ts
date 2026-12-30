@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import { isAllowed } from '@/lib/server/allowed'
 import { notebookUrl } from '@/lib/server/db-url'
-import { getIndex, readFiles, saveFiles, type NotebookRows, type Visitor } from '@/lib/server/handlers'
+import { getIndex, readFiles, saveFiles, type NotebookRows, type SaveResult, type Visitor } from '@/lib/server/handlers'
 
 const parts = (visitor: Visitor) => {
-  const rows = { index: vi.fn(async () => []), read: vi.fn(async () => []), save: vi.fn(async () => true) } satisfies NotebookRows
+  const rows = { index: vi.fn(async () => []), read: vi.fn(async () => []), save: vi.fn(async (): Promise<SaveResult> => 'saved') } satisfies NotebookRows
   return { visitor: async () => visitor, rows }
 }
 const send = (body: unknown) =>
@@ -29,10 +29,13 @@ describe('API의 문', () => {
     expect(all.rows.save).toHaveBeenCalledWith('me', [change])
   })
 
-  it('그 사이 바뀌었으면 409', async () => {
+  it.each([
+    ['그 사이 바뀌었으면', 'changed', 409],
+    ['한 사람의 한도를 넘으면', 'full', 507],
+  ] as const)('%s %s', async (_, result, status) => {
     const all = parts(ME)
-    all.rows.save.mockResolvedValue(false)
-    expect((await saveFiles(all, send({ changes: [change] }))).status).toBe(409)
+    all.rows.save.mockResolvedValue(result)
+    expect((await saveFiles(all, send({ changes: [change] }))).status).toBe(status)
   })
 
   it.each([

@@ -44,4 +44,4 @@ vercel.cmd --prod
 
 ## 지금 상태
 
-계획한 기능은 모두 실제 데이터로 움직입니다. 새 디자인을 확정해 Vercel에 배포했고, 주소는 내 Vercel 계정으로 로그인해야 열립니다. 기록을 폴더 대신 Neon DB에 저장하도록 바꿨고([DB 계획](docs/08-db.md)), 새 버전을 배포했습니다. 남은 것은 배포한 주소에서 저장과 AI 요청을 써 보고, 직접 듣고 읽는 확인입니다. 순서는 [스프린트 계획](docs/05-sprint-plan.md)에, 배포한 뒤 확인할 것은 [docs/06-manual-checks.md](docs/06-manual-checks.md)에, 시험 결과는 [PRD](docs/04-prd.md) 11장에 있습니다.
+계획한 기능은 모두 실제 데이터로 움직입니다. 새 디자인을 확정해 Vercel에 배포했고, https://expression-note.vercel.app 에서 누구나 Google로 로그인해 쓸 수 있습니다. 기록을 폴더 대신 Neon DB에 저장하도록 바꿨고([DB 계획](docs/08-db.md)), 새 버전을 배포했습니다. 남은 것은 배포한 주소에서 저장과 AI 요청을 써 보고, 직접 듣고 읽는 확인입니다. 순서는 [스프린트 계획](docs/05-sprint-plan.md)에, 배포한 뒤 확인할 것은 [docs/06-manual-checks.md](docs/06-manual-checks.md)에, 시험 결과는 [PRD](docs/04-prd.md) 11장에 있습니다.

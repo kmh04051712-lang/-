@@ -16,7 +16,7 @@ export class BrokenFileError extends Error {
   }
 }
 
-export type StorageProblem = 'offline' | 'signed-out' | 'forbidden' | 'too-large' | 'server'
+export type StorageProblem = 'offline' | 'signed-out' | 'forbidden' | 'too-large' | 'full' | 'server'
 
 /** 저장소에 닿지 못했거나 거절당했다. */
 export class StorageError extends Error {
@@ -150,6 +150,7 @@ export class NotebookFiles {
     if (response.status === 403) throw new StorageError('forbidden')
     if (response.status === 409) throw new FileChangedError()
     if (response.status === 413) throw new StorageError('too-large')
+    if (response.status === 507) throw new StorageError('full')
     throw new StorageError('server', String(response.status))
   }
 }

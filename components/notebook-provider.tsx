@@ -53,6 +53,7 @@ export function storageErrorText(error: unknown): string {
     if (error.kind === 'signed-out') return '로그인이 풀려서 저장하지 못했어요. 새로고침해서 다시 로그인해 주세요.'
     if (error.kind === 'forbidden') return '이 계정으로는 기록을 열 수 없어요. 로그아웃하고 다른 계정으로 로그인해 주세요.'
     if (error.kind === 'too-large') return '한 번에 저장하기에는 기록이 너무 커요. 저장하지 않았어요.'
+    if (error.kind === 'full') return '한 사람이 저장할 수 있는 양을 다 써서 저장하지 않았어요. 지금까지의 기록은 그대로 있고, 설정에서 백업 파일로 내보낼 수 있어요.'
     return '저장소에 문제가 생겨서 저장하거나 읽지 못했어요. 잠시 뒤에 다시 해 주세요.'
   }
   const name = error instanceof Error ? error.name : ''

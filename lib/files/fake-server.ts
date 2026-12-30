@@ -8,6 +8,8 @@ export class FakeServer {
   visitor: Visitor = OWNER
   /** 다음 저장이 서버에서 실패한다. */
   failNext = false
+  /** 저장할 자리가 없다. */
+  full = false
   /** 다음 저장은 되지만 답이 오지 않는다. */
   loseAnswer = false
   readonly requests: string[] = []
@@ -33,12 +35,13 @@ export class FakeServer {
         throw new Error('DB에 쓰지 못함')
       }
       const files = this.of(userId)
-      if (changes.some(({ path, revision }) => (files.get(path)?.revision ?? 0) !== revision)) return false
+      if (changes.some(({ path, revision }) => (files.get(path)?.revision ?? 0) !== revision)) return 'changed'
+      if (this.full) return 'full'
       for (const { path, revision, text } of changes) {
         if (text === null) files.delete(path)
         else files.set(path, { revision: revision + 1, text })
       }
-      return true
+      return 'saved'
     },
   }
 

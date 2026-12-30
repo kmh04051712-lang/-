@@ -99,6 +99,15 @@ describe('NotebookFiles', () => {
     await put(files, V, 2)
   })
 
+  it('저장할 자리가 없으면 알리고 전의 기록은 그대로다', async () => {
+    const { files, server } = await setup()
+    await put(files, V, 1)
+    server.full = true
+    await expect(put(files, V, 2)).rejects.toMatchObject({ kind: 'full' })
+    expect(files.read(V)).toBe(json(1))
+    expect(server.text(V)).toBe(json(1))
+  })
+
   it('너무 큰 것은 보내지 않는다', async () => {
     const { files, server } = await setup()
     await expect(put(files, V, '가'.repeat(1_500_000))).rejects.toMatchObject({ kind: 'too-large' })

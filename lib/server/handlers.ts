@@ -13,12 +13,14 @@ export interface StoredFile {
   text: string
 }
 
+export type SaveResult = 'saved' | 'changed' | 'full'
+
 /** 사용자마다 나뉜 파일을 두는 곳 */
 export interface NotebookRows {
   index(userId: string): Promise<{ path: string; revision: number; size: number }[]>
   read(userId: string, paths: string[]): Promise<StoredFile[]>
-  /** 하나라도 그 사이 바뀌었으면 아무것도 저장하지 않고 false */
-  save(userId: string, changes: FileChange[]): Promise<boolean>
+  /** saved가 아니면 아무것도 저장하지 않았다. changed는 그 사이 바뀜, full은 한 사람의 한도를 넘음 */
+  save(userId: string, changes: FileChange[]): Promise<SaveResult>
 }
 
 export type Visitor = { kind: 'owner'; userId: string; email: string } | { kind: 'signed-out' } | { kind: 'stranger' }
@@ -27,6 +29,9 @@ export interface ServerParts {
   visitor: () => Promise<Visitor>
   rows: NotebookRows
 }
+
+/** 한 사람이 DB에서 차지할 수 있는 크기. DB가 압축해 두므로 백업 파일의 크기보다 작다. */
+export const MAX_USER_BYTES = 20_000_000
 
 /** Vercel이 받는 4.5MB보다 조금 작게 막는다. */
 export const MAX_BODY_BYTES = 4_400_000
@@ -104,5 +109,8 @@ export const saveFiles = (parts: ServerParts, request: Request): Promise<Respons
     const body = await readBody(request)
     if (body === 'too-large') return reply(413, { error: 'too-large' })
     if (!isRecord(body) || !isChangeList(body.changes)) return reply(400, { error: 'bad-request' })
-    return (await parts.rows.save(userId, body.changes)) ? reply(200, { ok: true }) : reply(409, { error: 'changed' })
+    const result = await parts.rows.save(userId, body.changes)
+    if (result === 'changed') return reply(409, { error: 'changed' })
+    if (result === 'full') return reply(507, { error: 'full' })
+    return reply(200, { ok: true })
   })
