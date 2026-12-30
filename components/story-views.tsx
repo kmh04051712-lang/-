@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Fragment, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { Fish, progressFish, staticFish, type FishEye } from '@/components/fish'
 import { Highlighted } from '@/components/highlighted'
 import { useMeme } from '@/components/meme-provider'
@@ -11,9 +11,11 @@ import { SpeakButton } from '@/components/speak-button'
 import { Turns } from '@/components/turns'
 import { useStory } from '@/components/story-provider'
 import { draftInputs, wordsOf, type StoryDraft } from '@/lib/domain/blanks'
+import { firstLetters, hintStage, markKo, openHint, openHintByKey } from '@/lib/domain/hints'
 import { canCompare, toSegments, type Segment } from '@/lib/domain/story'
 import type { AnswerResult, MaterialExpression, MaterialSentence, StoryAnswer } from '@/lib/domain/types'
 import type { MemeKey } from '@/lib/meme-copy'
+import { cn } from '@/lib/utils'
 
 interface PassageProps {
   sentences: MaterialSentence[]
@@ -88,7 +90,105 @@ function Switch({ label, hint, checked, disabled, onChange }: SwitchProps) {
   )
 }
 
-const add = (list: string[], id: string) => (list.includes(id) ? list : [...list, id])
+const HINT_LABELS = ['뜻 보기', '첫 글자 보기', '정답 보기 (오답 처리)']
+const HINT_KEYS = ['Ctrl+Enter', 'Ctrl+Enter', 'Ctrl+Shift+Enter']
+/** 한 문장에 표현이 여럿일 때 순서대로 쓰는 색 (D39) */
+const HINT_COLORS = ['bg-hint-1', 'bg-hint-2', 'bg-hint-3']
+/** 이보다 빨리 이어 누른 것은 무시해, 잘못 눌러 정답이 열리지 않게 한다. */
+const HINT_GAP = 500
+
+interface SentenceHintsProps {
+  ko?: string
+  showKo: boolean
+  /** 이 문장의 표현. 원문 순서다. */
+  items: MaterialExpression[]
+  draft: StoryDraft
+  /** 지금 쓰는 칸의 표현. 그 버튼에만 단축키를 적는다 (D40). */
+  focused: string | null
+  busy: boolean
+  onHint: (item: MaterialExpression, event: MouseEvent) => void
+  sinceOf?: (item: MaterialExpression) => string | null
+}
+
+/** 문장 밑의 해석과, 표현마다 하나인 힌트 버튼 (W4, D31, D39) */
+function SentenceHints({ ko = '', showKo, items, draft, focused, busy, onHint, sinceOf }: SentenceHintsProps) {
+  const opened = items.filter(({ id }) => hintStage(draft, id) > 0)
+  const { segments, unmarked } = markKo(ko, opened)
+  const colorOf = (id: string) => HINT_COLORS[items.findIndex((item) => item.id === id) % HINT_COLORS.length]
+  const number = (id: string) =>
+    items.length > 1 ? <span className="mr-1 text-sm font-bold">{items.findIndex((item) => item.id === id) + 1}</span> : null
+  return (
+    <div className="mb-3 flex flex-col gap-2">
+      {ko && (showKo || opened.length > 0) ? (
+        <p className="text-base text-muted-foreground">
+          {segments.map(({ id, text }, index) =>
+            id ? (
+              <mark key={index} className={cn('rounded px-1 font-semibold text-foreground', colorOf(id))}>
+                {number(id)}
+                {text}
+              </mark>
+            ) : (
+              <span key={index}>{text}</span>
+            ),
+          )}
+        </p>
+      ) : null}
+      {items.map((item) => {
+        const stage = hintStage(draft, item.id)
+        const since = sinceOf?.(item)
+        return (
+          <div key={item.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {stage < 3 ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                aria-keyshortcuts={focused === item.id ? HINT_KEYS[stage].replace('Ctrl', 'Control') : undefined}
+                // 쓰던 칸의 커서를 빼앗지 않는다.
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={(event) => onHint(item, event)}
+              >
+                <span>
+                  {number(item.id)}
+                  {HINT_LABELS[stage]}
+                </span>
+                {focused === item.id ? (
+                  <kbd aria-hidden="true" className="font-sans text-xs text-muted-foreground">
+                    {HINT_KEYS[stage]}
+                  </kbd>
+                ) : null}
+              </Button>
+            ) : (
+              number(item.id)
+            )}
+            <span aria-live="polite" className="flex flex-wrap items-baseline gap-x-3">
+              {stage > 0 ? (
+                <span className={unmarked.includes(item.id) ? cn('rounded px-1', colorOf(item.id)) : 'sr-only'}>
+                  뜻: {item.meaning}
+                </span>
+              ) : null}
+              {stage === 2 ? (
+                <span lang="en" className="text-lg font-bold">
+                  {item.parts.map(firstLetters).join(' ')}
+                </span>
+              ) : null}
+              {stage === 3 ? (
+                <>
+                  <span lang="en" className="text-lg font-bold">
+                    {item.parts.join(' ... ')}
+                  </span>
+                  <span className="text-muted-foreground">정답을 봐서 오답으로 기록돼요</span>
+                </>
+              ) : null}
+            </span>
+            {since ? <span className="text-sm text-muted-foreground">{since}</span> : null}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
 
 /** 이야기 빈칸 (2-2). 푸는 동안에는 밈을 쓰지 않는다. */
 export function BlanksView({
@@ -105,16 +205,25 @@ export function BlanksView({
   error,
   sinceOf,
 }: BlanksViewProps) {
+  // 칸을 벗어나도 지우지 않는다. 지우면 버튼이 줄어 "답 확인"을 누르는 사이에 화면이 밀릴 수 있다.
   const [focused, setFocused] = useState<string | null>(null)
+  const lastHint = useRef({ id: '', at: -Infinity })
   const passage = useRef<HTMLElement>(null)
   const checkButton = useRef<HTMLButtonElement>(null)
   const { wordBlanks, showKo, setOptions, saving } = useStory()
   const rows = sentences.map((sentence) => {
     const segments = toSegments(sentence, items)
-    return { sentence, segments: wordBlanks ? splitWords(segments) : segments }
+    const asked = segments.flatMap((segment) => (typeof segment === 'string' ? [] : [segment.item]))
+    return { sentence, segments: wordBlanks ? splitWords(segments) : segments, asked: Array.from(new Set(asked)) }
   })
+  /** 한 문장에 표현이 여럿이면, 힌트 버튼과 같은 번호를 빈칸 앞에도 붙인다 (D39). */
+  const mark = (segments: Segment[], index: number, asked: MaterialExpression[]) => {
+    const [segment, before] = [segments[index], segments[index - 1]]
+    if (typeof segment === 'string' || asked.length < 2) return null
+    if (before && typeof before !== 'string' && before.item === segment.item) return null
+    return asked.indexOf(segment.item) + 1
+  }
   const order = rows.flatMap(({ segments }) => segments.filter((segment) => typeof segment !== 'string'))
-  const current = items.find(({ id }) => id === focused) ?? order[0]?.item
   const numberOf = (id: string, part: number) => order.findIndex((blank) => blank.item.id === id && blank.part === part) + 1
 
   const write = (item: MaterialExpression, part: number, value: string) =>
@@ -124,14 +233,45 @@ export function BlanksView({
       const mine = Array.from({ length: size }, (_, index) => (index === part ? value : (inputs[item.id][index] ?? '')))
       return { ...now, byWord: wordBlanks, inputs: { ...inputs, [item.id]: mine } }
     })
+  const showHint = (item: MaterialExpression, event: MouseEvent) => {
+    const { id, at } = lastHint.current
+    lastHint.current = { id: item.id, at: event.timeStamp }
+    if (id === item.id && event.timeStamp - at < HINT_GAP) return
+    const last = hintStage(draft, item.id) === 2
+    setDraft((now) => openHint(now, item.id))
+    // 마우스로 눌렀거나 버튼이 사라질 때는 그 표현의 칸으로 간다. 이미 그 칸에 있으면 그대로 둔다.
+    if (event.detail === 0 && !last) return
+    const blanks = blankInputs().filter(({ dataset }) => dataset.blank === item.id)
+    if (blanks.some((blank) => blank === document.activeElement)) return
+    const target = blanks.find(({ value }) => !value.trim()) ?? blanks[0]
+    target?.focus({ preventScroll: true })
+  }
+  const blankInputs = () => Array.from(passage.current?.querySelectorAll<HTMLInputElement>('input[data-blank]') ?? [])
+  /** Ctrl+Enter는 힌트, 빈 칸의 Backspace는 이전 칸 (D40). 길게 눌러 되풀이된 것은 무시한다. */
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>, item: MaterialExpression) => {
+    if (event.nativeEvent.isComposing) return
+    if (event.key === 'Enter' && event.ctrlKey) {
+      event.preventDefault()
+      const answer = event.shiftKey
+      if (!event.repeat && !busy) setDraft((now) => openHintByKey(now, item.id, answer))
+    } else if (event.key === 'Backspace' && !event.currentTarget.value) {
+      // 글자를 지우려고 누르고 있던 키가 앞 칸까지 지우지 않게 한다.
+      event.preventDefault()
+      const inputs = blankInputs()
+      const before = inputs[inputs.indexOf(event.currentTarget) - 1]
+      if (event.repeat || !before) return
+      before.focus()
+      before.setSelectionRange(before.value.length, before.value.length)
+    } else moveOn(event)
+  }
   /** Enter는 다음 칸으로, 마지막 칸이면 "답 확인"으로 옮긴다. 단어마다 빈칸이면 스페이스도 다음 칸으로 간다. */
   const moveOn = (event: KeyboardEvent<HTMLInputElement>) => {
     const space = wordBlanks && event.key === ' '
-    if ((event.key !== 'Enter' && !space) || event.nativeEvent.isComposing) return
+    if (event.key !== 'Enter' && !space) return
     event.preventDefault()
     // 빈 칸에서 누른 스페이스는 무시해, 습관처럼 두 번 눌러도 칸을 건너뛰지 않는다.
     if (space && !event.currentTarget.value.trim()) return
-    const inputs = Array.from(passage.current?.querySelectorAll<HTMLInputElement>('input[data-blank]') ?? [])
+    const inputs = blankInputs()
     const next = inputs[inputs.indexOf(event.currentTarget) + 1]
     if (next) next.focus()
     else if (!space) checkButton.current?.focus()
@@ -159,7 +299,7 @@ export function BlanksView({
 
       <section ref={passage} aria-label="이야기" className="flex flex-col gap-3 rounded-xl border bg-card p-6">
         <Turns items={rows} sentenceOf={({ sentence }) => sentence} cast={cast}>
-          {({ sentence, segments }, name) => (
+          {({ sentence, segments, asked }, name) => (
             <div key={sentence.id}>
               <p lang="en" className="text-xl leading-[2.2]">
                 {name}
@@ -168,63 +308,45 @@ export function BlanksView({
                     <span key={index}>{segment}</span>
                   ) : (
                     // 칸의 너비를 모두 같게 해 글자 수가 답을 알려주지 않게 한다 (W2).
-                    <Input
-                      key={index}
-                      data-blank
-                      aria-label={`빈칸 ${numberOf(segment.item.id, segment.part)}`}
-                      value={draftInputs(draft, segment.item, wordBlanks)[segment.part] ?? ''}
-                      onChange={(event) => write(segment.item, segment.part, event.target.value)}
-                      onFocus={() => setFocused(segment.item.id)}
-                      onKeyDown={moveOn}
-                      readOnly={busy}
-                      autoComplete="off"
-                      autoCapitalize="off"
-                      autoCorrect="off"
-                      spellCheck={false}
-                      className="mx-1 inline-block h-10 w-36 px-2 align-baseline text-xl"
-                    />
+                    <Fragment key={index}>
+                      {mark(segments, index, asked) ? (
+                        <span aria-hidden="true" className="ml-1 text-sm font-bold">
+                          {mark(segments, index, asked)}
+                        </span>
+                      ) : null}
+                      <Input
+                        data-blank={segment.item.id}
+                        aria-label={`빈칸 ${numberOf(segment.item.id, segment.part)}`}
+                        value={draftInputs(draft, segment.item, wordBlanks)[segment.part] ?? ''}
+                        onChange={(event) => write(segment.item, segment.part, event.target.value)}
+                        placeholder={hintStage(draft, segment.item.id) === 2 ? firstLetters(segment.text) : undefined}
+                        onFocus={() => setFocused(segment.item.id)}
+                        onKeyDown={(event) => onKeyDown(event, segment.item)}
+                        readOnly={busy}
+                        autoComplete="off"
+                        autoCapitalize="off"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        className="mx-1 inline-block h-10 w-36 px-2 align-baseline text-xl"
+                      />
+                    </Fragment>
                   ),
                 )}
               </p>
-              {showKo && sentence.ko ? <p className="mb-3 text-base text-muted-foreground">{sentence.ko}</p> : null}
+              <SentenceHints
+                ko={sentence.ko}
+                showKo={showKo}
+                items={asked}
+                draft={draft}
+                focused={focused}
+                busy={busy}
+                onHint={showHint}
+                sinceOf={sinceOf}
+              />
             </div>
           )}
         </Turns>
       </section>
-
-      {current ? (
-        <section aria-label="힌트" className="flex flex-col gap-3 rounded-xl border bg-card p-6">
-          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-            <h3 className="text-base font-bold">지금 칸의 힌트</h3>
-            {sinceOf?.(current) ? <p className="text-muted-foreground">{sinceOf(current)}</p> : null}
-          </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-3" aria-live="polite">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setDraft((now) => ({ ...now, meaning: add(now.meaning, current.id) }))}
-            >
-              한국어 뜻 보기
-            </Button>
-            {draft.meaning.includes(current.id) ? <span className="text-base">{current.meaning}</span> : null}
-          </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-3" aria-live="polite">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={!draft.meaning.includes(current.id)}
-              onClick={() => setDraft((now) => ({ ...now, letter: add(now.letter, current.id) }))}
-            >
-              첫 글자 보기
-            </Button>
-            {draft.letter.includes(current.id) ? (
-              <span lang="en" className="text-xl font-bold">
-                {current.parts.flatMap(wordsOf).map((word) => `${word[0]} . . .`).join('   ')}
-              </span>
-            ) : null}
-          </div>
-        </section>
-      ) : null}
 
       {error ? <p role="alert">{error}</p> : null}
       <div>
@@ -352,7 +474,7 @@ function ResultCard({
   onAccept?: (accept: boolean) => void
 }) {
   const { meme } = useMeme()
-  const view = RESULT_VIEW[answer.result]
+  const view = answer.revealed ? { ...RESULT_VIEW.different, label: '정답을 봤어요' } : RESULT_VIEW[answer.result]
   const original = (
     <div className="flex flex-col gap-1">
       <p lang="en" className="text-xl">

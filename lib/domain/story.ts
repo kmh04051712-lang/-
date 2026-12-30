@@ -25,8 +25,9 @@ export function storyItems({ expressions }: MaterialFile, { items, blanks, sente
   return found.filter((item) => item !== undefined)
 }
 
-/** "차이 보기"로 물을 수 있는지. 비운 칸은 견줄 답이 없다 (W5, D28). */
-export const canCompare = ({ result, input }: StoryAnswer): boolean => result === 'different' && input.trim() !== ''
+/** "차이 보기"로 묻거나 오타로 처리할 수 있는지. 비운 칸은 견줄 답이 없고, 정답을 봤으면 오답이다 (W5, D28, D39). */
+export const canCompare = ({ result, input, revealed }: StoryAnswer): boolean =>
+  result === 'different' && input.trim() !== '' && !revealed
 
 /** 이 표현을 푼 대목과 내 답. 아직 풀지 않았으면 없다. */
 export function solvedStory(material: MaterialFile, id: string): { story: Story; answer: StoryAnswer } | undefined {
@@ -179,6 +180,8 @@ export interface StoryInput {
   inputs: Record<string, string[]>
   /** 힌트를 본 표현 */
   hinted: string[]
+  /** 정답을 본 표현 (D39) */
+  revealed?: string[]
 }
 
 export interface StudyState {
@@ -191,7 +194,7 @@ export interface StudyState {
  * 대목 하나를 채점해 자료, 학습기록, 첫 복습일에 넣는다 (W3).
  * 저장하다 끊겨 다시 불러도 기록이 두 번 남지 않는다.
  */
-export function answerStory(now: StudyState, first: string, { inputs, hinted }: StoryInput, date: DateString): StudyState {
+export function answerStory(now: StudyState, first: string, { inputs, hinted, revealed = [] }: StoryInput, date: DateString): StudyState {
   const story = now.material.stories.find((item) => !item.done && storyItems(now.material, item)[0]?.id === first)
   if (!story) return now
 
@@ -199,9 +202,10 @@ export function answerStory(now: StudyState, first: string, { inputs, hinted }: 
   const records: StudyRecord[] = []
   for (const item of storyItems(now.material, story)) {
     const mine = inputs[item.id] ?? []
-    const result = gradeAnswer(mine, item)
-    answers[item.wordId!] = { input: joinInputs(mine), result, date }
-    records.push({ date, wordId: item.wordId!, quiz: 'story', result, hint: hinted.includes(item.id) })
+    const seen = revealed.includes(item.id)
+    const result = seen ? 'different' : gradeAnswer(mine, item)
+    answers[item.wordId!] = { input: joinInputs(mine), result, date, ...(seen ? { revealed: true } : {}) }
+    records.push({ date, wordId: item.wordId!, quiz: 'story', result, hint: seen || hinted.includes(item.id) })
   }
 
   const { records: old } = now.studyLog

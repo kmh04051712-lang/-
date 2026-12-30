@@ -30,6 +30,14 @@ describe('parseExtraction', () => {
     expect(result[0]).not.toHaveProperty('wordId')
   })
 
+  it('해석에 정말 있는 부분만 색칠할 곳으로 둔다 (D39)', () => {
+    expect(parse([{ ...figure, koParts: ['해석'] }])[0].koParts).toEqual(['해석'])
+    // 다른 문장의 해석이거나, 없는 말이거나, 비었으면 뺀다. 표현은 그대로 쓴다.
+    for (const koParts of [['해석 2'], ['찾아내다'], [], undefined]) {
+      expect(parse([{ ...figure, koParts }])[0]).not.toHaveProperty('koParts')
+    }
+  })
+
   it('원문에 없는 표현, 없는 문장, 빠진 항목은 버린다', () => {
     const fakes = [
       { ...figure, text: 'run into', parts: ['run into'], forms: [] },

@@ -113,6 +113,8 @@ export interface MaterialExpression {
   sentence: number
   /** 문장에 나온 모양 그대로의 빈칸. 떨어진 구동사는 둘 */
   parts: string[]
+  /** 해석에서 이 표현에 해당하는 부분. 전에 뽑았거나 해석에서 찾지 못했으면 없다 (D39). */
+  koParts?: string[]
   /** 기본형을 포함한 활용형 (D1, D15) */
   forms: string[]
   /** "형태만 확인"에 보여줄 한 줄 (D18) */
@@ -141,6 +143,8 @@ export interface StoryAnswer {
   date?: DateString
   /** 오타여서 내가 정답으로 처리했다 (D33). */
   accepted?: boolean
+  /** 힌트로 정답을 봤다. 결과는 늘 different다 (D39). */
+  revealed?: boolean
 }
 
 export interface Story {
@@ -183,6 +187,8 @@ export interface WordSentence {
   /** 자료 파일의 이름("2026-12-28_막차.json")과 그 안의 위치 (D21) */
   source?: { file: string; sentence: number; time?: TimeString }
   parts: string[]
+  /** 자료와 같다 (D39). */
+  koParts?: string[]
   reason: string
   formNote: string
   /** 자료와 같은 설명. 복습할 때 AI를 부르지 않는다 (D30). */
@@ -256,6 +262,8 @@ export interface ReviewAnswer {
   /** 푼 날. 오타를 정답으로 처리할 때 다음 복습일을 다시 센다 (D33). */
   date?: DateString
   accepted?: boolean
+  /** 힌트로 정답을 봤다. 결과는 늘 different다 (D39). */
+  revealed?: boolean
 }
 
 export interface ReviewFile {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { addBatch, choose, currentBatch } from '@/lib/domain/picking'
-import { answerStory, batchPhase, buildStories, pendingMet, startStories, storiesOf, toSegments, type StudyState } from '@/lib/domain/story'
+import { acceptAnswer, answerStory, batchPhase, buildStories, canCompare, pendingMet, startStories, storiesOf, toSegments, type StudyState } from '@/lib/domain/story'
 import type { MaterialExpression, MaterialFile, PickChoice } from '@/lib/domain/types'
 
 type Item = [sentence: number, parts: string[], choice?: PickChoice, wordId?: string]
@@ -225,4 +225,19 @@ describe('다시 만난 표현과 뜻이 다른 표현 (D22)', () => {
     expect(now.vocab.words.map(({ review }) => review?.due)).toEqual(['2026-12-29', '2026-12-31'])
     expect(now.studyLog.records.map(({ wordId }) => wordId)).toEqual(['alpha-2'])
   })
+})
+
+it('정답을 본 표현은 똑같이 써도 오답이고, 정답으로 처리할 수 없다 (D39)', () => {
+  const made = make(lines(3), [[1, ['alpha']], [2, ['beta']]])
+  const material = startStories(made, made.batches[0])
+  const now: StudyState = { material, vocab: { version: 1, words: [] }, studyLog: { version: 1, records: [] } }
+  const solved = answerStory(now, 'x1', { inputs: { x1: ['alpha'], x2: ['beta'] }, hinted: ['x1'], revealed: ['x1'] }, '2026-12-30')
+  const { answers } = solved.material.stories[0]
+  expect(answers).toEqual({
+    'w-1': { input: 'alpha', result: 'different', date: '2026-12-30', revealed: true },
+    'w-2': { input: 'beta', result: 'correct', date: '2026-12-30' },
+  })
+  expect(solved.studyLog.records.map(({ result, hint }) => [result, hint])).toEqual([['different', true], ['correct', false]])
+  expect(canCompare(answers['w-1'])).toBe(false)
+  expect(acceptAnswer(solved, 'x1', true).studyLog).toBe(solved.studyLog)
 })

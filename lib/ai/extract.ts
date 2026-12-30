@@ -1,5 +1,6 @@
 import { AiError } from '@/lib/ai/errors'
 import { askGemini, type GeminiOptions } from '@/lib/ai/gemini'
+import { locateKo } from '@/lib/domain/hints'
 import { locateParts, matchExpression, wordKey, type TextRange } from '@/lib/domain/match'
 import type { ExtractedExpression, Extraction } from '@/lib/domain/picking'
 import type { ExpressionKind, Level, MaterialSentence, VocabWord } from '@/lib/domain/types'
@@ -36,6 +37,7 @@ const RULES = `You prepare study notes for a Korean learner of English. The inpu
 - "text": the dictionary form ("figure out", not "figured something out"). Use someone / something / one's only for a slot inside an idiom ("give someone a hand"). Never put an object inside a phrasal verb.
 - "kind": "word" for a single word, "phrasal" for a phrasal verb, "idiom" for any other multi-word expression.
 - "parts": the exact words copied from the sentence. One item if they are next to each other. If other words come between them, one item per piece, without the words in between: for "We'll figure something out." it is ["figure", "out"].
+- "koParts": the exact words copied from YOUR Korean translation of that sentence that carry this expression's meaning, including their endings: for "어떻게든 방법을 찾아낼게." it is ["방법을 찾아낼게"]. One item if they are next to each other, one item per piece if not. Do not include words that translate other parts of the sentence. Each piece must appear only once in that translation. Use [] if no words clearly match.
 - "forms": all inflected forms of "text", including the dictionary form and the form used in the sentence: ["figure out", "figures out", "figured out", "figuring out"].
 - "meaning": the short Korean meaning in this sentence, like a dictionary entry ("방법을 찾아내다").
 - "reason": one Korean sentence in plain style (~다) explaining what the expression conveys in this situation. End it with ~다, never ~요.
@@ -70,6 +72,7 @@ const schema = (askSpeakers: boolean) => ({
       text: string('Dictionary form in English'),
       kind: { type: 'string', enum: KINDS },
       parts: strings,
+      koParts: strings,
       forms: strings,
       meaning: string('In Korean'),
       reason: string('In Korean'),
@@ -147,6 +150,8 @@ export function parseExtraction(json: string, { sentences, known }: Pick<Extract
     if (matched?.status === 'known') continue
 
     const key = matched ? matched.wordId : `${wordKey(text)}|${meaning}`
+    // 해석에 없거나 어디인지 알 수 없으면 색을 칠하지 않고 뜻만 보여준다 (D39).
+    const koParts = asTexts(item.koParts)
     const ranges = locateParts(sentence.text, parts) ?? []
     const others = taken.get(sentence.id) ?? []
     const overlaps = ranges.some((a) => others.some((b) => a.start < b.end && b.start < a.end))
@@ -161,6 +166,7 @@ export function parseExtraction(json: string, { sentences, known }: Pick<Extract
       meaning,
       sentence: sentence.id,
       parts,
+      ...(locateKo(translations.get(sentence.id) ?? '', koParts) ? { koParts } : {}),
       forms: Array.from(new Set(forms)),
       formNote,
       reason,

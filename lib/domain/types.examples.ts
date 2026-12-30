@@ -35,6 +35,7 @@ export const TEXT_MATERIAL = {
       meaning: '방법을 찾아내다',
       sentence: 2,
       parts: ['figure', 'out'],
+      koParts: ['방법을 찾을 거야'],
       forms: ['figure out', 'figures out', 'figured out', 'figuring out'],
       formNote: 'will 뒤라서 동사의 기본형을 써요.',
       reason: '막차를 놓쳐 방법이 없는 상황에서 어떻게든 해결책을 찾겠다는 말이다.',
@@ -81,6 +82,7 @@ export const VOCAB_WORD = {
       ko: '어떻게든 방법을 찾을 거야.',
       seenAt: '2026-12-28',
       parts: ['figure', 'out'],
+      koParts: ['방법을 찾을 거야'],
       reason: '막차를 놓쳐 방법이 없는 상황에서 어떻게든 해결책을 찾겠다는 말이다.',
       formNote: 'will 뒤라서 동사의 기본형을 써요.',
       diffs: [

@@ -129,6 +129,7 @@ const material = shape({
       meaning: text,
       sentence: whole,
       parts: list(text),
+      koParts: maybe(list(text)),
       forms: list(text),
       formNote: text,
       reason: text,
@@ -141,7 +142,7 @@ const material = shape({
       sentences: list(whole),
       blanks: list(text),
       items: maybe(list(text)),
-      answers: map(shape({ input: text, result, diffNote: maybe(text), date: maybe(date), accepted: maybe(flag) })),
+      answers: map(shape({ input: text, result, diffNote: maybe(text), date: maybe(date), accepted: maybe(flag), revealed: maybe(flag) })),
       done: flag,
     }),
   ),
@@ -164,6 +165,7 @@ const vocab = shape({
           seenAt: date,
           source: maybe(shape({ file: text, sentence: whole, time: maybe(text) })),
           parts: list(text),
+          koParts: maybe(list(text)),
           reason: text,
           formNote: text,
           usage: maybe(usage),
@@ -193,7 +195,7 @@ const review = shape({
   intervals: maybe(map(oneOf(1, 3, 7, 14, 30))),
   dues: maybe(map(date)),
   logFrom: maybe(whole),
-  answers: map(shape({ input: text, result, hint: flag, date: maybe(date), accepted: maybe(flag) })),
+  answers: map(shape({ input: text, result, hint: flag, date: maybe(date), accepted: maybe(flag), revealed: maybe(flag) })),
   done: flag,
 })
 

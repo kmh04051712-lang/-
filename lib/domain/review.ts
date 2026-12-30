@@ -2,7 +2,7 @@ import { addDays, daysBetween } from '@/lib/domain/dates'
 import { gradeAnswer, joinInputs } from '@/lib/domain/grade'
 import { locateParts } from '@/lib/domain/match'
 import { castOf } from '@/lib/domain/speakers'
-import { around, storyItems, type StoryInput } from '@/lib/domain/story'
+import { around, canCompare, storyItems, type StoryInput } from '@/lib/domain/story'
 import type {
   AnswerResult,
   DateString,
@@ -108,9 +108,9 @@ type Materials = { fileName: string; material: MaterialFile }[]
 /** 자료 파일이 없을 때의, 단어장의 문장 하나짜리 대목 (R5) */
 function alone(word: VocabWord, sentence: WordSentence): ReviewPassage {
   const { wordId, text, kind = 'word', meaning, forms } = word
-  const { parts, formNote, reason, usage } = sentence
+  const { parts, koParts, formNote, reason, usage } = sentence
   return {
-    items: [{ id: wordId, wordId, part: '', text, kind, meaning, forms, sentence: 1, parts, formNote, reason, usage }],
+    items: [{ id: wordId, wordId, part: '', text, kind, meaning, forms, sentence: 1, parts, koParts, formNote, reason, usage }],
     sentences: [{ id: 1, text: sentence.text, ko: sentence.ko, clear: true }],
     cast: [],
     origins: {},
@@ -216,21 +216,25 @@ const baseOf = ({ intervals }: ReviewFile, word: VocabWord): ReviewInterval =>
 export function answerReview(
   now: ReviewState & { review: ReviewFile },
   items: MaterialExpression[],
-  { inputs, hinted }: StoryInput,
+  { inputs, hinted, revealed = [] }: StoryInput,
   date: DateString,
 ): Pick<ReviewState, 'vocab' | 'studyLog'> & { review: ReviewFile } {
   const { review, vocab, studyLog, materials } = now
   const asked = items.filter(({ id }) => review.items.includes(id) && !(id in review.answers))
   const mine = Object.fromEntries(
-    asked.map((item): [string, ReviewAnswer] => [
-      item.id,
-      {
-        input: joinInputs(inputs[item.id] ?? []),
-        result: gradeAnswer(inputs[item.id] ?? [], item),
-        hint: hinted.includes(item.id),
-        date,
-      },
-    ]),
+    asked.map((item): [string, ReviewAnswer] => {
+      const seen = revealed.includes(item.id)
+      return [
+        item.id,
+        {
+          input: joinInputs(inputs[item.id] ?? []),
+          result: seen ? 'different' : gradeAnswer(inputs[item.id] ?? [], item),
+          hint: seen || hinted.includes(item.id),
+          date,
+          ...(seen ? { revealed: true } : {}),
+        },
+      ]
+    }),
   )
   const records: StudyRecord[] = Object.entries(mine).map(([wordId, { result, hint }]) => ({
     date,
@@ -267,7 +271,7 @@ export function acceptReview(
 ): Pick<ReviewState, 'vocab' | 'studyLog'> & { review: ReviewFile } {
   const { review, vocab, studyLog } = now
   const old = review.answers[wordId]
-  if (!old?.date || (accept ? old.result !== 'different' || !old.input : !old.accepted)) return now
+  if (!old?.date || (accept ? !canCompare(old) : !old.accepted)) return now
   const { accepted: _accepted, ...rest } = old
   const date = old.date
   const answer: ReviewAnswer = accept ? { ...rest, result: 'correct', accepted: true } : { ...rest, result: 'different' }

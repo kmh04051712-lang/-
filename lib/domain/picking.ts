@@ -150,6 +150,7 @@ function wordSentence(
     seenAt,
     source: { file: fileName, sentence: item.sentence, ...(sentence?.time ? { time: sentence.time } : {}) },
     parts: item.parts,
+    ...(item.koParts ? { koParts: item.koParts } : {}),
     reason: item.reason,
     formNote: item.formNote,
     // 고르기 전에 설명을 만들어 두었으면 단어장에도 넣는다 (D30).

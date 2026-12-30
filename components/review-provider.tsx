@@ -88,7 +88,7 @@ export function ReviewProvider({ children }: { children: ReactNode }) {
       const ids = items.map(({ id }) => id)
       const inputs = Object.fromEntries(items.map((item) => [item.id, draftInputs(draft, item, false)]))
       await save(
-        () => saveReviewAnswers(store, ids, { inputs, hinted: draft.meaning }, today()),
+        () => saveReviewAnswers(store, ids, { inputs, hinted: draft.meaning, revealed: draft.revealed }, today()),
         () => {
           setGraded(ids)
           setDraft(EMPTY_DRAFT)

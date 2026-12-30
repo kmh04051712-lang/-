@@ -212,7 +212,7 @@ export function StoryProvider({ children }: { children: ReactNode }) {
       const inputs = Object.fromEntries(items.map((item) => [item.id, draftInputs(draft, item, false)]))
       stay()
       await save(
-        () => saveAnswers(store, fileName, first, { inputs, hinted: draft.meaning }, today()),
+        () => saveAnswers(store, fileName, first, { inputs, hinted: draft.meaning, revealed: draft.revealed }, today()),
         () => {
           setShown(first)
           // 전에 시작한 이야기에는 설명이 없다. 실패한 적이 있으면 "다시 시도"에 맡긴다.

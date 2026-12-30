@@ -24,6 +24,9 @@
   --color-state-correct: var(--state-correct);
   --color-state-form: var(--state-form);
   --color-state-diff: var(--state-diff);
+  --color-hint-1: var(--hint-1);
+  --color-hint-2: var(--hint-2);
+  --color-hint-3: var(--hint-3);
 
   --font-sans: 'Pretendard Variable', 'Noto Sans KR', sans-serif;
   --font-fish: var(--font-fish-face), ui-monospace, monospace;
@@ -61,6 +64,9 @@
   --state-correct: #e3f4f0;
   --state-form: #fff3d6;
   --state-diff: #ecebfb;
+  --hint-1: #ffe08a;
+  --hint-2: #d6cbff;
+  --hint-3: #ffcdbd;
 }
 
 @layer base {

@@ -288,3 +288,14 @@ describe('저장 (R4, D33)', () => {
     expect(vocab.ok && vocab.value.words[0].sentences[0].diffs).toEqual([{ input: 'other', note: '느낌이 달라요.' }])
   })
 })
+
+it('복습에서 정답을 보면 똑같이 써도 1일부터 다시 하고, 정답으로 처리할 수 없다 (D39)', () => {
+  const now = begin(state([word(1, DAY, {}, 7)], [[1]]))
+  const { items } = currentPassage(reviewPassages(now.review, now.vocab, now.materials), now.review)!
+  const input = { inputs: { 'word1-1': ['word1'] }, hinted: [], revealed: ['word1-1'] }
+  const done = { ...now, ...answerReview(now, items, input, DAY) }
+  expect(done.review.answers['word1-1']).toEqual({ input: 'word1', result: 'different', hint: true, date: DAY, revealed: true })
+  expect(done.vocab.words[0].review).toEqual({ interval: 1, due: addDays(DAY, 1) })
+  expect(acceptReview(done, 'word1-1', true)).toBe(done)
+  expect(parseReview(toJson(done.review))).toMatchObject({ ok: true, value: done.review })
+})

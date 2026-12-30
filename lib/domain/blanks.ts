@@ -32,9 +32,11 @@ export interface StoryDraft {
   meaning: string[]
   /** 첫 글자를 연 표현 */
   letter: string[]
+  /** 정답을 본 표현. 무엇을 써도 "원문과 다름"이 된다 (D39). */
+  revealed: string[]
 }
 
-export const EMPTY_DRAFT: StoryDraft = { inputs: {}, meaning: [], letter: [] }
+export const EMPTY_DRAFT: StoryDraft = { inputs: {}, meaning: [], letter: [], revealed: [] }
 
 /** 쓰던 답을 지금 방식의 칸으로 옮긴다. */
 export function draftInputs({ inputs, byWord = false }: StoryDraft, { id, parts }: MaterialExpression, wanted: boolean) {
