@@ -12,10 +12,10 @@
 
 키와 학습 파일은 올리지 않는다. 키는 올린 뒤 앱 화면에서 입력한다.
 
-1. [ ] 최근 작업을 `main`에 합친다. 지금 `main`에는 첫 커밋만 있어서, 그대로 배포하면 처음 시안이 올라간다.
-2. [ ] Vercel에 로그인해 GitHub 저장소를 연결하고 배포한다. 다른 설정은 바꾸지 않는다.
-3. [ ] Settings → Deployment Protection에서 Vercel Authentication을 켜고 범위를 All Deployments로 한다.
-4. [ ] 시크릿 창에서 주소를 연다. Vercel 로그인 화면이 나오면 통과.
+1. [x] 최근 작업을 `main`에 합친다.
+2. [x] Vercel에 로그인해 배포한다. → GitHub 연결 대신 Vercel CLI로 올렸다. 다시 올릴 때는 `vercel.cmd --prod`.
+3. [x] Settings → Deployment Protection에서 Vercel Authentication을 켜고 범위를 All Deployments로 한다.
+4. [x] 로그인하지 않고 주소를 연다. Vercel 로그인 화면이 나오면 통과. → 앱 주소, 시험 화면 2개, 배포별 주소가 모두 로그인 화면으로 넘어감 (브라우저 없이 요청을 보내 확인).
 5. [ ] 로그인한 창에서 폴더를 고르고 글과 영상을 하나씩 넣는다. 저장되고 표현이 나오면 통과. **(배포한 주소)**
 
 ## 2. 실제 폴더 (약 5분)

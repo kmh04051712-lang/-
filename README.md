@@ -33,6 +33,14 @@ npm run check
 
 타입 검사, 자동 시험, 빌드를 차례로 합니다. 따로 하려면 `npm run typecheck`, `npm test`, `npm run build`를 씁니다.
 
+## 배포하기
+
+```
+vercel.cmd --prod
+```
+
+[Vercel CLI](https://vercel.com/docs/cli)로 이 폴더의 지금 파일을 올립니다. GitHub에 푸시하는 것만으로는 배포되지 않습니다. 새 컴퓨터에서는 먼저 `vercel.cmd login`과 `vercel.cmd link`를 합니다. 올리지 않을 파일은 `.vercelignore`에 적습니다. `.gitignore`만으로는 `.emv`가 빠지지 않으니 지우지 않습니다.
+
 ## 지금 상태
 
-계획한 기능은 모두 고른 폴더의 실제 파일로 움직입니다. 새 디자인도 모든 화면에 적용했습니다. 다음은 바뀐 모습의 확인이고, 그 뒤에 Vercel 배포와 직접 듣고 읽는 확인을 합니다. 순서는 [스프린트 계획](docs/05-sprint-plan.md)에, 배포한 뒤 확인할 것은 [docs/06-manual-checks.md](docs/06-manual-checks.md)에, 시험 결과는 [PRD](docs/04-prd.md) 11장에 있습니다.
+계획한 기능은 모두 고른 폴더의 실제 파일로 움직입니다. 새 디자인을 확정해 Vercel에 배포했고, 주소는 내 Vercel 계정으로 로그인해야 열립니다. 남은 것은 배포한 주소에서 실제 폴더와 AI 요청을 써 보고, 직접 듣고 읽는 확인입니다. 순서는 [스프린트 계획](docs/05-sprint-plan.md)에, 배포한 뒤 확인할 것은 [docs/06-manual-checks.md](docs/06-manual-checks.md)에, 시험 결과는 [PRD](docs/04-prd.md) 11장에 있습니다.

@@ -450,7 +450,7 @@ DB는 쓰지 않는다. 브라우저의 로컬 저장소(localStorage)에는 API
 
 | 조건 | 확인한 내용 |
 | ----- | ----- |
-| 주소 보호 | 무료 티어에서도 운영 주소까지 보호할 수 있다 ([Vercel 변경 기록](https://vercel.com/changelog/protect-production-deployments-for-free-on-every-plan)). 예전 문서에는 유료라고 나오므로 1단계에서 직접 켜 본다 |
+| 주소 보호 | 무료 티어에서도 운영 주소까지 보호할 수 있다 ([Vercel 변경 기록](https://vercel.com/changelog/protect-production-deployments-for-free-on-every-plan)). 2026년 12월 30일에 무료 티어에서 켜지는 것을 확인했다 |
 | 모델 | 두 모델 모두 정식 버전이다 ([Gemini 3.8 Flash](https://ai.google.dev/gemini-api/docs/latest-model), [Gemini 3.5 Flash-Lite](https://ai.google.dev/gemini-api/docs/latest-model.md.txt)) |
 | 요청 방식 | 새 방식인 Interactions API(`/v1beta/interactions`)를 쓴다. 예전 `generateContent`도 되지만 구글은 구방식으로 분류한다. 새 방식은 넣은 내용을 기본으로 보관하므로(무료 티어 1일) 요청마다 `store=false`를 넣는다 (D20, [Interactions API 안내](https://ai.google.dev/gemini-api/docs/interactions-overview)) |
 | 유튜브 입력 | 미리보기 기능이라 가격과 한도가 바뀔 수 있다. 공개 영상만 되고 무료는 하루 8시간까지다 ([영상 이해 안내](https://ai.google.dev/gemini-api/docs/video-understanding)) |
@@ -603,7 +603,7 @@ DB는 쓰지 않는다. 브라우저의 로컬 저장소(localStorage)에는 API
 | 파일 | 통과 | 브라우저를 완전히 껐다 켜도 파일이 모두 같고 AI 요청은 0번. 실제 폴더에서도 한 번 더 확인하면 좋음 |
 | 깨진 파일 | 통과 | 이름과 이유를 알리고, 나머지는 열리고, 깨진 파일은 그대로임 |
 | 사라진 자료 | 통과 | 단어장에 표현, 문장, 해석이 남음 |
-| 배포한 주소 | 직접 확인 | 아직 배포하지 않음 |
+| 배포한 주소 | 직접 확인 | 2026년 12월 30일에 배포함. 로그인하지 않으면 열리지 않음. 폴더 저장과 AI 요청은 남음 |
 | 채점 | 통과 | 30개 중 30개 |
 | 긴 영상 이어서 처리 | 통과 | 끝난 부분은 다시 부르지 않음 |
 | 복습 문제 내기 | 통과 | 위의 1차 시험과 같음 |
@@ -640,7 +640,7 @@ DB는 쓰지 않는다. 브라우저의 로컬 저장소(localStorage)에는 API
 | 유튜브 입력의 조건이 바뀌거나 막힘 | 영상 넣기를 쓸 수 없다 | 글 넣기를 먼저 완성해 두면 나머지는 그대로 쓴다 |
 | 무료 요청 한도가 줄어듦 | 긴 영상을 끝까지 처리하지 못한다 | 부분마다 저장하고 이어서 처리한다 (V3) |
 | 모든 문장을 해석하느라 답이 길어짐 | 느려지거나 답이 중간에 잘린다 | 답이 잘렸는지 확인하고, 잘렸으면 저장하지 않고 다시 요청한다 (제안) |
-| Vercel 주소에서의 AI 요청과 폴더 저장을 아직 시험하지 않음 (실제 키 요청은 내 컴퓨터에서 확인함) | 서버 없는 구조를 다시 정해야 한다 | 배포하면 가장 먼저 확인한다. 순서는 [06-manual-checks.md](06-manual-checks.md)에 있다 |
+| Vercel 주소에서의 AI 요청과 폴더 저장을 아직 시험하지 않음 (실제 키 요청은 내 컴퓨터에서 확인함) | 서버 없는 구조를 다시 정해야 한다 | 배포했으므로 이것부터 확인한다. 순서는 [06-manual-checks.md](06-manual-checks.md)에 있다 |
 | 복습을 넣어 이번 단계가 커짐 | 뽑기와 저장을 확인하는 일이 늦어진다 | 복습은 5단계를 마친 뒤에 붙이고, 이야기 빈칸의 화면과 채점을 다시 쓴다 |
 | 복습에서 늘 같은 대목이 나옴 | 표현이 아니라 문장을 외워 맞힐 수 있다 | 다시 만난 문장을 단어장에 모아 두고, 다음 단계에서 다른 문장으로도 낼지 정한다 (제안) |
 
