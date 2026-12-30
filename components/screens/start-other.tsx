@@ -1,16 +1,15 @@
 'use client'
 
 import { useState } from 'react'
-import { Fish, staticFish } from '@/components/fish'
-import { useMeme } from '@/components/meme-provider'
+import { Bear } from '@/components/bear'
 import { brokenSettings, folderErrorText, useNotebook } from '@/components/notebook-provider'
 import { Notice } from '@/components/notice'
 import { ScreenFrame } from '@/components/screen-frame'
 import { Button } from '@/components/ui/button'
+import { TITLES } from '@/lib/copy'
 import type { ScreenProps } from '@/lib/screens'
 
 export function StartReopen({ go }: ScreenProps) {
-  const { meme } = useMeme()
   const { lastFolderName, apiKey, choose, open } = useNotebook()
   const [error, setError] = useState<string | null>(null)
   const [emptyFolder, setEmptyFolder] = useState<string | null>(null)
@@ -39,7 +38,7 @@ export function StartReopen({ go }: ScreenProps) {
     return (
       <ScreenFrame srTitle="다시 열기" narrow className="pt-12">
         <Notice
-          fish={<Fish text={staticFish('?')} />}
+          icon={<Bear mood="curious" />}
           actions={
             <>
               <Button type="button" onClick={reopen}>
@@ -60,8 +59,8 @@ export function StartReopen({ go }: ScreenProps) {
   return (
     <ScreenFrame srTitle="다시 열기" narrow className="pt-12">
       <Notice
-        fish={<Fish text={staticFish()} />}
-        meme={meme('reopen')}
+        icon={<Bear />}
+        title={TITLES.reopen}
         actions={
           <>
             <Button type="button" onClick={reopen}>
@@ -85,7 +84,6 @@ export function StartReopen({ go }: ScreenProps) {
 }
 
 export function StartUnsupported() {
-  const { meme } = useMeme()
   const [copied, setCopied] = useState(false)
   const address = window.location.origin
 
@@ -101,11 +99,11 @@ export function StartUnsupported() {
   return (
     <ScreenFrame srTitle="지원하지 않는 브라우저" narrow className="pt-12">
       <Notice
-        fish={<Fish text={staticFish('x')} />}
-        meme={meme('unsupported')}
+        icon={<Bear mood="trouble" />}
+        title={TITLES.unsupported}
         actions={
           <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-            <span className="text-base font-medium">{address}</span>
+            <span className="text-base font-bold">{address}</span>
             <Button type="button" variant="outline" onClick={copy}>
               {copied ? '복사했어요' : '주소 복사'}
             </Button>

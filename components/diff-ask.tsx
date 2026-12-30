@@ -1,6 +1,6 @@
 'use client'
 
-import { FishBubbles, staticFish } from '@/components/fish'
+import { Bear } from '@/components/bear'
 import { JobFailed, retryText } from '@/components/job-notice'
 import { ActionNote } from '@/components/notice'
 import { useStory, type AskRequest } from '@/components/story-provider'
@@ -28,7 +28,7 @@ function Ask({ request, onAsk, label, waiting, requests = 1, go, openSettings }:
   if (request) {
     return (
       <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <FishBubbles text={staticFish()} bubbles={['.', 'o', 'O']} />
+        <Bear mood="waiting" />
         <span>
           {request.retry > 0 ? retryText(request.retry) : waiting}
         </span>

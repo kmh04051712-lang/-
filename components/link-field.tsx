@@ -11,7 +11,7 @@ export function LinkField({ value, onChange }: LinkFieldProps) {
 
   return (
     <div className="flex flex-col gap-2">
-      <label htmlFor={id} className="text-base font-medium">
+      <label htmlFor={id} className="text-base font-bold">
         유튜브 링크 (공개 영상만)
       </label>
       <Input

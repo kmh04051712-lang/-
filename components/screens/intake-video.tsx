@@ -128,7 +128,7 @@ export function IntakeVideo({ go, openSettings }: ScreenProps) {
             </p>
           ) : null}
         </div>
-        <p id={`${id}-range-problem`} role="status" className="text-base font-medium empty:hidden">
+        <p id={`${id}-range-problem`} role="status" className="text-base font-bold empty:hidden">
           {rangeProblem}
         </p>
         {bar && seconds ? (

@@ -2,7 +2,6 @@
 
 import { useId, useState } from 'react'
 import { KeyLink } from '@/components/key-link'
-import { useMeme } from '@/components/meme-provider'
 import { useMaterial } from '@/components/material-provider'
 import { brokenSettings, folderErrorText, useNotebook, type ChosenFolder } from '@/components/notebook-provider'
 import { RadioOption } from '@/components/radio-option'
@@ -15,7 +14,6 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sh
 import { MODELS } from '@/lib/ai/gemini'
 import { checkApiKey } from '@/lib/ai/key'
 import { LEVELS, type SettingsFile } from '@/lib/domain/types'
-import { MEME_LEVELS, type MemeLevel } from '@/lib/meme-copy'
 
 const LEVEL_OPTIONS = LEVELS.map((value) => ({ value, label: value }))
 
@@ -39,7 +37,6 @@ function Section({ id, title, children }: { id: string; title: string; children:
 
 export function SettingsSheet({ open, onOpenChange, onFolder }: SettingsSheetProps) {
   const uid = useId()
-  const { level: memeLevel } = useMeme()
   const { opened, store, apiKey, changeKey, choose, open: openFolder } = useNotebook()
   const { running } = useMaterial()
   const settings = opened?.notebook.settings
@@ -202,17 +199,6 @@ export function SettingsSheet({ open, onOpenChange, onFolder }: SettingsSheetPro
             {folderError ? <p role="alert">{folderError}</p> : null}
           </Section>
 
-          <Section id={`${uid}-meme`} title="밈 농도">
-            <RadioGroup
-              aria-labelledby={`${uid}-meme`}
-              value={memeLevel}
-              onValueChange={(value) => void save({ memeLevel: value as MemeLevel })}
-            >
-              {MEME_LEVELS.map((item) => (
-                <RadioOption key={item.value} value={item.value} label={item.label} hint={item.hint} />
-              ))}
-            </RadioGroup>
-          </Section>
         </div>
       </SheetContent>
     </Sheet>

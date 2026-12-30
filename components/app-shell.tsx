@@ -3,6 +3,7 @@
 import { useCallback, useState, type ReactElement } from 'react'
 import { useNotebook, type StartKind } from '@/components/notebook-provider'
 import { SettingsSheet } from '@/components/settings-sheet'
+import { MaterialPanel } from '@/components/material-panel'
 import { TopBar } from '@/components/top-bar'
 import { CutDialogues } from '@/components/screens/cut-dialogues'
 import { FilesList } from '@/components/screens/files-list'
@@ -14,6 +15,7 @@ import { StartReopen, StartUnsupported } from '@/components/screens/start-other'
 import { StoryPick } from '@/components/screens/story-pick'
 import { VocabList } from '@/components/screens/vocab-list'
 import type { ScreenId, ScreenProps } from '@/lib/screens'
+import { cn } from '@/lib/utils'
 
 const SCREENS: Record<ScreenId, (props: ScreenProps) => ReactElement> = {
   '0-1': StartFirst,
@@ -52,11 +54,19 @@ export function AppShell() {
   const openSettings = useCallback(() => setSettingsOpen(true), [])
 
   const screen = opened ? wanted : startScreen(start, wanted)
+  const showMaterials = screen === '2-1' && (opened?.notebook.materials.length ?? 0) > 0
   const Screen = screen ? SCREENS[screen] : null
 
   return (
-    <div className="min-h-screen bg-background">
+    <div
+      className={cn(
+        'min-h-screen',
+        opened ? 'bg-card pr-(--side) [--side:96px]' : 'bg-background',
+        showMaterials && 'lg:[--side:376px]',
+      )}
+    >
       <TopBar screen={screen ?? '0-2'} go={go} openSettings={openSettings} />
+      {showMaterials ? <MaterialPanel /> : null}
       {Screen ? <Screen go={go} openSettings={openSettings} /> : null}
       <SettingsSheet key={opened?.folder.name} open={settingsOpen} onOpenChange={setSettingsOpen} onFolder={() => go('1-1')} />
     </div>

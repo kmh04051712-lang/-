@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { DiffAsk, UsageAsk } from '@/components/diff-ask'
-import { Fish, progressFish } from '@/components/fish'
+import { Bear } from '@/components/bear'
 import { isWaiting, useStory } from '@/components/story-provider'
 import { BlanksView, GradeView, StoryResults } from '@/components/story-views'
 import { castOf } from '@/lib/domain/speakers'
@@ -153,7 +153,7 @@ export function StoryEnd({ material, batch, actions, children, go, openSettings 
     <>
       <section className="flex flex-col gap-4 rounded-xl border bg-card p-6">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <Fish text={progressFish(results.length, results.length, '^')} />
+          <Bear mood="happy" />
           <h2 className="text-xl font-bold">
             {results.length}/{results.length}&nbsp; 이야기 끝!
           </h2>

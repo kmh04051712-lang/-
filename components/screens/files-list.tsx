@@ -1,15 +1,16 @@
 'use client'
 
 import { useEffect } from 'react'
-import { Fish, progressFish, staticFish } from '@/components/fish'
+import { Bear } from '@/components/bear'
 import { FilesHeader } from '@/components/files-header'
 import { useMaterial } from '@/components/material-provider'
-import { useMeme } from '@/components/meme-provider'
 import { useNotebook } from '@/components/notebook-provider'
 import { Notice } from '@/components/notice'
 import { ScreenFrame } from '@/components/screen-frame'
+import { Progress } from '@/components/progress'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { TITLES } from '@/lib/copy'
 import { materialProgress } from '@/lib/domain/progress'
 import type { ScreenProps } from '@/lib/screens'
 
@@ -25,7 +26,7 @@ export function useFreshNotebook() {
 export function FolderProblem({ problem, onClose }: { problem: string; onClose: () => void }) {
   return (
     <Notice
-      fish={<Fish text={staticFish('x')} />}
+      icon={<Bear mood="trouble" />}
       actions={
         <Button type="button" onClick={onClose}>
           폴더 다시 고르기
@@ -38,7 +39,6 @@ export function FolderProblem({ problem, onClose }: { problem: string; onClose: 
 }
 
 export function FilesList({ go }: ScreenProps) {
-  const { meme } = useMeme()
   const { notebook, problem, close } = useFreshNotebook()
   const { select } = useMaterial()
   const materials = notebook?.materials ?? []
@@ -77,7 +77,7 @@ export function FilesList({ go }: ScreenProps) {
                           event.stopPropagation()
                           open()
                         }}
-                        className="text-left font-medium underline-offset-4 hover:underline"
+                        className="text-left font-bold underline-offset-4 hover:underline"
                       >
                         {material.source.title}
                       </button>
@@ -85,7 +85,7 @@ export function FilesList({ go }: ScreenProps) {
                     <TableCell>{material.source.kind === 'video' ? '영상' : '글'}</TableCell>
                     <TableCell>
                       <span className="flex flex-wrap items-center gap-x-3">
-                        <Fish text={progressFish(progress.done, progress.total, progress.finished ? '^' : 'o')} />
+                        <Progress done={progress.done} total={progress.total} />
                         <span className="whitespace-nowrap">{progress.label}</span>
                       </span>
                     </TableCell>
@@ -97,8 +97,7 @@ export function FilesList({ go }: ScreenProps) {
         </div>
       ) : problem ? null : (
         <Notice
-          fish={<Fish text="><o>" />}
-          meme={meme('emptyTank')}
+          icon={<Bear mood="curious" />}
           actions={
             <Button type="button" onClick={() => go('1-1')}>
               첫 자료 넣기
@@ -110,7 +109,7 @@ export function FilesList({ go }: ScreenProps) {
       )}
 
       {broken.length > 0 ? (
-        <Notice fish={<Fish text={staticFish('x')} />} meme={meme('brokenFile')}>
+        <Notice icon={<Bear mood="trouble" />} title={TITLES.brokenFile}>
           <ul className="flex flex-col gap-2">
             {broken.map(({ path, reason }) => (
               <li key={path} className="break-words">

@@ -22,20 +22,21 @@ export function Segmented<T extends string>({
   className,
 }: SegmentedProps<T>) {
   return (
-    <div role="group" aria-label={label} className={cn('inline-flex gap-2', className)}>
+    <div role="group" aria-label={label} className={cn('inline-flex w-fit gap-1 rounded-lg bg-secondary p-1', className)}>
       {options.map((option) => {
         const selected = option.value === value
         return (
           <Button
             key={option.value}
             type="button"
-            variant="outline"
-            size={size}
+            variant="ghost"
+            size="sm"
             aria-pressed={selected}
             onClick={() => onChange(option.value)}
             className={cn(
-              'border-2',
-              selected && 'border-primary bg-accent text-foreground hover:bg-accent',
+              'rounded-md text-foreground',
+              size === 'default' && 'px-4 text-base',
+              selected && 'border-primary bg-card text-primary hover:bg-card hover:text-primary',
             )}
           >
             {option.label}

@@ -12,7 +12,7 @@ export function ScreenFrame({ srTitle, children, narrow, className }: ScreenFram
   return (
     <main
       className={cn(
-        'mx-auto flex w-full flex-col gap-4 px-6 pt-8 pb-32',
+        'mx-auto flex w-full flex-col gap-4 px-6 pt-8 pb-36 has-[[data-heading]]:pt-24',
         narrow ? 'max-w-[640px]' : 'max-w-[880px]',
         className,
       )}

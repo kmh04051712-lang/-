@@ -1,20 +1,20 @@
 'use client'
 
-import { Fragment, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
-import { Fish, progressFish, staticFish, type FishEye } from '@/components/fish'
+import { useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { ChevronDown } from 'lucide-react'
+import { ActionBar } from '@/components/action-bar'
+import { Bear, type BearMood } from '@/components/bear'
 import { Highlighted } from '@/components/highlighted'
-import { useMeme } from '@/components/meme-provider'
-import { Notice, type NoticeTone } from '@/components/notice'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SpeakButton } from '@/components/speak-button'
 import { Turns } from '@/components/turns'
 import { useStory } from '@/components/story-provider'
+import { TITLES } from '@/lib/copy'
 import { draftInputs, wordsOf, type StoryDraft } from '@/lib/domain/blanks'
 import { firstLetters, hintStage, markKo, openHint } from '@/lib/domain/hints'
 import { canCompare, toSegments, type Segment } from '@/lib/domain/story'
 import type { AnswerResult, MaterialExpression, MaterialSentence, StoryAnswer } from '@/lib/domain/types'
-import type { MemeKey } from '@/lib/meme-copy'
 import { cn } from '@/lib/utils'
 
 interface PassageProps {
@@ -32,15 +32,12 @@ interface HeadingProps {
   total: number
 }
 
-function StoryHeading({ heading, done, total }: HeadingProps) {
+function StoryHeading({ heading, children }: { heading: string; children?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-      <h2 className="text-xl font-bold">{heading}</h2>
-      <div className="flex items-center gap-3">
-        <span className="text-base">
-          빈칸 {done}/{total}
-        </span>
-        <Fish text={progressFish(done, total)} />
+    <div data-heading className="fixed top-0 right-(--side) left-0 z-20 border-b bg-card">
+      <div className="mx-auto flex min-h-16 w-full max-w-[880px] flex-wrap items-center justify-between gap-x-6 px-6 py-2">
+        <h2 className="text-xl font-bold">{heading}</h2>
+        {children}
       </div>
     </div>
   )
@@ -75,17 +72,16 @@ interface SwitchProps {
 
 function Switch({ label, hint, checked, disabled, onChange }: SwitchProps) {
   return (
-    <label className="flex min-h-11 cursor-pointer items-center gap-3 text-base">
+    <label title={hint} className="flex min-h-11 cursor-pointer items-center gap-3 text-base">
       <input
         type="checkbox"
         role="switch"
         checked={checked}
         disabled={disabled}
         onChange={(event) => onChange(event.target.checked)}
-        className="size-5 accent-primary"
+        className="relative h-6 w-10 shrink-0 cursor-pointer appearance-none rounded-full bg-input transition-colors before:absolute before:top-1 before:left-1 before:size-4 before:rounded-full before:bg-card before:transition-transform checked:bg-primary checked:before:translate-x-4 disabled:opacity-50 forced-colors:appearance-auto"
       />
       {label}
-      {hint ? <span className="text-muted-foreground">{hint}</span> : null}
     </label>
   )
 }
@@ -117,12 +113,12 @@ function SentenceHints({ ko = '', showKo, items, draft, focused, busy, onHint, s
   const number = (id: string) =>
     items.length > 1 ? <span className="mr-1 text-sm font-bold">{items.findIndex((item) => item.id === id) + 1}</span> : null
   return (
-    <div className="mb-3 flex flex-col gap-2">
+    <div className="mb-3 flex flex-col gap-2 empty:hidden">
       {ko && (showKo || opened.length > 0) ? (
         <p className="text-base text-muted-foreground">
           {segments.map(({ id, text }, index) =>
             id ? (
-              <mark key={index} className={cn('rounded px-1 font-semibold text-foreground', colorOf(id))}>
+              <mark key={index} className={cn('rounded px-1 font-bold text-foreground', colorOf(id))}>
                 {number(id)}
                 {text}
               </mark>
@@ -132,7 +128,7 @@ function SentenceHints({ ko = '', showKo, items, draft, focused, busy, onHint, s
           )}
         </p>
       ) : null}
-      {items.map((item) => {
+      {items.length > 0 ? <div className="flex flex-wrap items-center gap-x-5 gap-y-2">{items.map((item) => {
         const stage = hintStage(draft, item.id)
         const since = sinceOf?.(item)
         return (
@@ -153,7 +149,7 @@ function SentenceHints({ ko = '', showKo, items, draft, focused, busy, onHint, s
                   {HINT_LABELS[stage]}
                 </span>
                 {focused === item.id ? (
-                  <kbd aria-hidden="true" className="font-sans text-sm text-muted-foreground">
+                  <kbd aria-hidden="true" className="font-sans text-sm font-normal text-muted-foreground">
                     Ctrl+Enter
                   </kbd>
                 ) : null}
@@ -184,12 +180,12 @@ function SentenceHints({ ko = '', showKo, items, draft, focused, busy, onHint, s
             {since ? <span className="text-sm text-muted-foreground">{since}</span> : null}
           </div>
         )
-      })}
+      })}</div> : null}
     </div>
   )
 }
 
-/** 이야기 빈칸 (2-2). 푸는 동안에는 밈을 쓰지 않는다. */
+/** 이야기 빈칸 (2-2) */
 export function BlanksView({
   sentences,
   items,
@@ -282,9 +278,8 @@ export function BlanksView({
 
   return (
     <>
-      <StoryHeading heading={heading} done={done} total={total} />
-
-      <div className="flex flex-wrap gap-x-8 gap-y-1">
+      <StoryHeading heading={heading}>
+      <div className="flex flex-wrap gap-x-6 gap-y-1">
         <Switch
           label="단어마다 빈칸"
           hint={wordBlanks ? '스페이스를 누르면 다음 칸' : '이어진 단어는 한 칸'}
@@ -299,19 +294,20 @@ export function BlanksView({
           onChange={(on) => setOptions({ showKo: on })}
         />
       </div>
+      </StoryHeading>
 
-      <section ref={passage} aria-label="이야기" className="flex flex-col gap-3 rounded-xl border bg-card p-6">
+      <section ref={passage} aria-label="이야기" className="flex flex-col gap-4 pt-2">
         <Turns items={rows} sentenceOf={({ sentence }) => sentence} cast={cast}>
           {({ sentence, segments, asked }, name) => (
-            <div key={sentence.id}>
-              <p lang="en" className="text-xl leading-[2.2]">
+            <div key={sentence.id} className="[&:last-child>div]:mb-1">
+              <p lang="en" className="text-[22px] leading-[2.2]">
                 {name}
                 {segments.map((segment, index) =>
                   typeof segment === 'string' ? (
                     <span key={index}>{segment}</span>
                   ) : (
                     // 칸의 너비를 모두 같게 해 글자 수가 답을 알려주지 않게 한다 (W2).
-                    <Fragment key={index}>
+                    <span key={index} className="whitespace-nowrap">
                       {mark(segments, index, asked) ? (
                         <span aria-hidden="true" className="ml-1 text-sm font-bold">
                           {mark(segments, index, asked)}
@@ -332,7 +328,7 @@ export function BlanksView({
                         spellCheck={false}
                         className="mx-1 inline-block h-10 w-36 px-2 align-baseline text-xl"
                       />
-                    </Fragment>
+                    </span>
                   ),
                 )}
               </p>
@@ -352,26 +348,26 @@ export function BlanksView({
       </section>
 
       {error ? <p role="alert">{error}</p> : null}
-      <div>
+      <ActionBar done={done} total={total}>
         <Button ref={checkButton} type="button" size="lg" disabled={busy} onClick={onCheck}>
           답 확인
         </Button>
-      </div>
+      </ActionBar>
     </>
   )
 }
 
-const RESULT_VIEW: Record<AnswerResult, { label: string; eye: FishEye; tone: NoticeTone; meme: MemeKey }> = {
-  correct: { label: '맞음', eye: '^', tone: 'correct', meme: 'correct' },
-  form: { label: '형태만 확인', eye: '~', tone: 'form', meme: 'formOnly' },
-  different: { label: '원문과 다름', eye: '?', tone: 'diff', meme: 'differs' },
+const RESULT_VIEW: Record<AnswerResult, { label: string; mood: BearMood; tone: string; ink: string; title: string }> = {
+  correct: { label: '맞음', mood: 'happy', tone: 'bg-state-correct', ink: 'text-state-correct-strong', title: TITLES.correct },
+  form: { label: '형태만 확인', mood: 'almost', tone: 'bg-state-form', ink: 'text-state-form-strong', title: TITLES.formOnly },
+  different: { label: '원문과 다름', mood: 'curious', tone: 'bg-state-diff', ink: 'text-state-diff-strong', title: TITLES.differs },
 }
 
 /** 자세한 설명이 있으면 나눠서, 만들지 못했을 때만 표현을 뽑을 때 받은 한 줄로 보여준다 (D30). */
 function Reason({ item: { usage, reason }, ask, asking }: { item: MaterialExpression; ask?: ReactNode; asking: boolean }) {
   if (!usage && asking) {
     return (
-      <section aria-label="왜 이 표현?" className="flex flex-col gap-2 rounded-lg border bg-card p-4">
+      <section aria-label="왜 이 표현?" className="flex flex-col gap-2 rounded-lg bg-background p-4">
         <h4 className="font-bold">왜 이 표현?</h4>
         {ask}
       </section>
@@ -394,7 +390,7 @@ function Reason({ item: { usage, reason }, ask, asking }: { item: MaterialExpres
     </span>
   )
   return (
-    <section aria-label="왜 이 표현?" className="flex flex-col gap-2 rounded-lg border bg-card p-4">
+    <section aria-label="왜 이 표현?" className="flex flex-col gap-2 rounded-lg bg-background p-4">
       <h4 className="font-bold">왜 이 표현?</h4>
       <dl className="grid grid-cols-[6.5rem_1fr] gap-x-3 gap-y-3">
         <dt className="text-muted-foreground">이 문장에서는</dt>
@@ -476,7 +472,6 @@ function ResultCard({
   /** 오타를 정답으로 처리하거나 되돌린다. 없으면 버튼을 뺀다. */
   onAccept?: (accept: boolean) => void
 }) {
-  const { meme } = useMeme()
   const view = answer.revealed ? { ...RESULT_VIEW.different, label: '정답을 봤어요' } : RESULT_VIEW[answer.result]
   const original = (
     <div className="flex flex-col gap-1">
@@ -488,18 +483,31 @@ function ResultCard({
   )
 
   return (
-    <Notice fish={<Fish text={staticFish(view.eye)} />} meme={meme(view.meme)} tone={view.tone}>
-      <div className="flex flex-col gap-3">
-        <p className="flex flex-wrap items-baseline gap-x-3">
-          <span className="font-bold">{view.label}</span>
+    <details className="group/result overflow-hidden rounded-xl bg-popover shadow-card">
+      <summary className="flex min-h-16 cursor-pointer list-none items-center gap-4 px-5 py-3 transition-colors hover:bg-background focus-visible:rounded-xl focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
+        <span className={cn('w-28 shrink-0 rounded-lg px-2 text-center text-sm leading-7 font-bold', view.tone, view.ink)}>{view.label}</span>
+        <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">
           <span lang="en" className="text-xl font-bold">
             {item.text}
           </span>
+          <span className="text-muted-foreground">{item.meaning}</span>
+        </span>
+        {answer.result === 'correct' ? null : (
+          <span lang="en" className="shrink-0">
+            <span className="text-muted-foreground">{answer.input || '-'} → </span>
+            <span className="font-bold">{item.parts.join(' ... ')}</span>
+          </span>
+        )}
+        <ChevronDown aria-hidden="true" className="size-5 shrink-0 text-muted-foreground transition-transform group-open/result:rotate-180" />
+      </summary>
+      <div className="flex flex-col gap-3 border-t px-5 py-5">
+        <div className="flex flex-wrap items-center gap-x-3">
+          <Bear mood={view.mood} />
+          <span className="font-bold">{view.title}</span>
           <SpeakButton text={item.text} />
-          <span>{item.meaning}</span>
           {met ? <span className="text-muted-foreground">다시 만난 표현</span> : null}
           {since ? <span className="text-muted-foreground">{since}</span> : null}
-        </p>
+        </div>
         {answer.result === 'correct' ? (
           <>
             {answer.accepted ? (
@@ -536,24 +544,19 @@ function ResultCard({
             ) : null}
             {answer.result === 'form' && item.formNote ? <p>{item.formNote}</p> : null}
             {answer.diffNote ? (
-              <div className="flex flex-col gap-1 rounded-lg border bg-card p-4">
-                {meme('diffNote') ? <p className="font-semibold">{meme('diffNote')}</p> : null}
+              <div className="flex flex-col gap-1 rounded-lg bg-background p-4">
+                <p className="font-bold">{TITLES.diffNote}</p>
                 <p>{answer.diffNote}</p>
               </div>
             ) : canCompare(answer) ? (
               diff
             ) : null}
-            <details>
-              <summary className="min-h-11 cursor-pointer py-2">쓰인 이유 보기</summary>
-              <div className="mt-2 flex flex-col gap-3">
-                {original}
-                <Reason item={item} ask={usage} asking={asking} />
-              </div>
-            </details>
+            {original}
+            <Reason item={item} ask={usage} asking={asking} />
           </>
         )}
       </div>
-    </Notice>
+    </details>
   )
 }
 
@@ -573,7 +576,7 @@ interface ResultsProps extends PassageProps {
 export function StoryResults({ sentences, items, cast = [], answerOf, isMet, diffFor, usageFor, isAsking, sinceOf, onAccept }: ResultsProps) {
   return (
     <>
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-3">
         {items.map((item) => {
           const answer = answerOf(item)
           return answer ? (
@@ -593,8 +596,8 @@ export function StoryResults({ sentences, items, cast = [], answerOf, isMet, dif
         })}
       </div>
 
-      <section aria-label="완성된 대목" className="flex flex-col gap-4 rounded-xl border bg-card p-6">
-        <h3 className="text-base font-bold">대목 전체와 해석</h3>
+      <section aria-label="완성된 대목" className="flex flex-col gap-4 pt-6">
+        <h3 className="text-xl font-bold">대목 전체와 해석</h3>
         <Turns items={sentences} sentenceOf={(sentence) => sentence} cast={cast}>
           {(sentence, name) => (
             <div key={sentence.id} className="mb-2 flex flex-col gap-1">
@@ -627,13 +630,25 @@ interface GradeViewProps extends ResultsProps, HeadingProps {
 export function GradeView({ heading, done, total, nextLabel, onNext, ...results }: GradeViewProps) {
   return (
     <>
-      <StoryHeading heading={heading} done={done} total={total} />
+      <StoryHeading heading={heading}>
+        <p className="flex flex-wrap gap-2">
+          {(['correct', 'form', 'different'] as const).map((result) => {
+            const count = results.items.filter((item) => results.answerOf(item)?.result === result).length
+            const { label, tone, ink } = RESULT_VIEW[result]
+            return count > 0 ? (
+              <span key={result} className={cn('rounded-lg px-3 py-1 text-sm font-bold', tone, ink)}>
+                {label} {count}
+              </span>
+            ) : null
+          })}
+        </p>
+      </StoryHeading>
       <StoryResults {...results} />
-      <div>
+      <ActionBar done={done} total={total} mood={done === total ? 'happy' : 'idle'}>
         <Button type="button" size="lg" onClick={onNext}>
           {nextLabel}
         </Button>
-      </div>
+      </ActionBar>
     </>
   )
 }

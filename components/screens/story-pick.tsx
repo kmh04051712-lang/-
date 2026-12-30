@@ -1,11 +1,10 @@
 'use client'
 
 import { useEffect, type ReactNode } from 'react'
-import { Fish, progressFish } from '@/components/fish'
+import { Bear } from '@/components/bear'
 import { Highlighted } from '@/components/highlighted'
 import { HalfDone, JobFailed, JobRunning } from '@/components/job-notice'
 import { useMaterial } from '@/components/material-provider'
-import { useMeme } from '@/components/meme-provider'
 import { Notice } from '@/components/notice'
 import { CutList } from '@/components/cut-list'
 import { sentenceCounts } from '@/components/part-card'
@@ -19,7 +18,9 @@ import { SpeakButton } from '@/components/speak-button'
 import { TimeLink } from '@/components/time-link'
 import { StoryEnd, StoryPlay, StoryView, useCurrentStory } from '@/components/screens/story-play'
 import { useStory } from '@/components/story-provider'
+import { Progress } from '@/components/progress'
 import { Button } from '@/components/ui/button'
+import { TITLES } from '@/lib/copy'
 import { analyzedMinutes, hasUnfinished, MAX_COPYRIGHT_BLOCKS } from '@/lib/domain/parts'
 import { currentBatch, partSentences, remainingItems } from '@/lib/domain/picking'
 import type { ExpressionKind, MaterialExpression, MaterialFile, MaterialSentence, PickChoice } from '@/lib/domain/types'
@@ -35,20 +36,6 @@ const CHOICES: { value: PickChoice; label: string }[] = [
 
 const KIND_LABEL: Record<ExpressionKind, string> = { word: '단어', phrasal: '구동사', idiom: '관용구' }
 
-function FooterLine({ text }: { text: string }) {
-  const parts = text.split('배우기')
-  return (
-    <p className="text-base">
-      {parts.map((part, index) => (
-        <span key={index}>
-          {part}
-          {index < parts.length - 1 ? <strong className="font-bold">배우기</strong> : null}
-        </span>
-      ))}
-    </p>
-  )
-}
-
 /** 고를 것이 없을 때의 안내. 다음에 누를 것이 늘 있다. */
 interface NothingToPickProps extends ScreenProps {
   material: MaterialFile | undefined
@@ -57,7 +44,6 @@ interface NothingToPickProps extends ScreenProps {
 }
 
 function NothingToPick({ material, nextStep, go, openSettings }: NothingToPickProps) {
-  const { meme } = useMeme()
   const { fileName, part, job, running, extractAgain, retryPart, failureOf, setVideo, dismiss } = useMaterial()
   const newMaterial = (
     <Button type="button" onClick={() => go('1-1')}>
@@ -67,7 +53,7 @@ function NothingToPick({ material, nextStep, go, openSettings }: NothingToPickPr
 
   if (!material || !fileName || !part) {
     return (
-      <Notice fish={<Fish text="><o>" />} meme={meme('emptyTank')} actions={newMaterial}>
+      <Notice icon={<Bear mood="curious" />} actions={newMaterial}>
         아직 넣은 자료가 없어요.
       </Notice>
     )
@@ -115,13 +101,13 @@ function NothingToPick({ material, nextStep, go, openSettings }: NothingToPickPr
   }
   if (part.status !== 'done') {
     return (
-      <Notice fish={<Fish text="><(o>" />} actions={newMaterial}>
+      <Notice icon={<Bear />} actions={newMaterial}>
         아직 받아쓰지 않은 영상이에요.
       </Notice>
     )
   }
   return (
-    <Notice fish={<Fish text="><(o>" />} meme={meme('starving')} actions={nextStep ?? newMaterial}>
+    <Notice icon={<Bear />} actions={nextStep ?? newMaterial}>
       이 {long ? '부분' : '자료'}에서는 배울 만한 표현을 찾지 못했어요. 더 긴 글이나 다른
       자료를 넣어 보세요.
     </Notice>
@@ -167,7 +153,6 @@ function ExpressionCard({ item, sentence, url, choice, onChoose }: ExpressionCar
 export function StoryPick({ go, openSettings }: ScreenProps) {
   const { material, fileName, part, selectPart, job, running, pickError, pick, more, viewing, closeView } = useMaterial()
   const { opened } = useNotebook()
-  const { meme } = useMeme()
 
   const long = (material?.parts.length ?? 0) > 1
   const { graded, begin, saving, error: storyError, usageOf, askUsage } = useStory()
@@ -210,7 +195,6 @@ export function StoryPick({ go, openSettings }: ScreenProps) {
   const total = items.length
   const done = learnCount + knownCount
   const left = material && batch ? remainingItems(material, batch.part).length : 0
-  const footer = meme('pickFooter')
 
   // 고르다 멈춘 자료를 열면 아직 고르지 않은 첫 표현으로 간다 (W10).
   const firstLeft = done > 0 && picking ? items.find(({ id }) => !(id in choices))?.id : undefined
@@ -287,7 +271,11 @@ export function StoryPick({ go, openSettings }: ScreenProps) {
   return (
     <>
       <ScreenFrame srTitle="단어와 이야기: 단어 고르기">
-        {material ? <h2 className="text-[28px] leading-tight font-bold">{material.source.title}</h2> : null}
+        {material ? (
+          <h2 className={current ? 'font-bold text-muted-foreground lg:sr-only' : 'text-[28px] leading-tight font-bold'}>
+            {material.source.title}
+          </h2>
+        ) : null}
 
         {long && mine && running ? <JobRunning job={mine} /> : null}
         {long && material && fileName && hasUnfinished(material) && !(mine && running) ? (
@@ -329,8 +317,8 @@ export function StoryPick({ go, openSettings }: ScreenProps) {
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border bg-card px-6 py-4">
-              <Fish text={progressFish(done, total)} />
-              <span className="text-base font-medium">
+              <Progress done={done} total={total} />
+              <span className="text-base font-bold">
                 {done}/{total}
               </span>
               <span className="text-base">배우기 {learnCount}</span>
@@ -367,14 +355,14 @@ export function StoryPick({ go, openSettings }: ScreenProps) {
       </ScreenFrame>
 
       {batch && picking && (total > 0 || phase === 'ready') ? (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-card">
+        <div className="fixed right-(--side) bottom-0 left-0 z-30 border-t bg-card">
           <div className="mx-auto flex min-h-16 w-full max-w-[880px] flex-col gap-2 px-6 py-3">
             {(pickError ?? storyError) ? <p role="alert">{pickError ?? storyError}</p> : null}
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
               {done < total ? (
                 <>
-                  {footer ? <FooterLine text={footer} /> : <span />}
-                  <p className="text-base font-medium">고를 것 {total - done}개 남음</p>
+                  <p>{TITLES.pickFooter}</p>
+                  <p className="text-base font-bold">고를 것 {total - done}개 남음</p>
                 </>
               ) : phase === 'ready' ? (
                 <>
@@ -397,10 +385,7 @@ export function StoryPick({ go, openSettings }: ScreenProps) {
                 </>
               ) : (
                 <>
-                  <div>
-                    {meme('allKnown') ? <p className="font-semibold">{meme('allKnown')}</p> : null}
-                    <p>{total}개 모두 아는 표현이라 이야기는 건너뛸게요.</p>
-                  </div>
+                  <p>{total}개 모두 아는 표현이라 이야기는 건너뛸게요.</p>
                   <div className="flex flex-wrap gap-3">{nextStep}</div>
                 </>
               )}

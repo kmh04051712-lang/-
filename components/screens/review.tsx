@@ -1,8 +1,7 @@
 'use client'
 
 import { DiffButton, UsageAsk } from '@/components/diff-ask'
-import { Fish, progressFish, staticFish } from '@/components/fish'
-import { useMeme } from '@/components/meme-provider'
+import { Bear } from '@/components/bear'
 import { useNotebook } from '@/components/notebook-provider'
 import { Notice } from '@/components/notice'
 import { useReview } from '@/components/review-provider'
@@ -10,6 +9,7 @@ import { ScreenFrame } from '@/components/screen-frame'
 import { isWaiting, useStory } from '@/components/story-provider'
 import { BlanksView, GradeView } from '@/components/story-views'
 import { Button } from '@/components/ui/button'
+import { TITLES } from '@/lib/copy'
 import { today } from '@/lib/domain/dates'
 import {
   currentPassage,
@@ -42,7 +42,7 @@ function sinceText(since: ReturnType<typeof sinceReview>): string | null {
 function NothingToReview({ go }: Pick<ScreenProps, 'go'>) {
   return (
     <Notice
-      fish={<Fish text="><(o>" />}
+      icon={<Bear />}
       actions={
         <Button type="button" onClick={() => go('1-1')}>
           새 자료 넣기
@@ -62,7 +62,7 @@ function Start({ notebook, due, early }: { notebook: Notebook; due: number; earl
   return (
     <section className="flex flex-col gap-4 rounded-xl border bg-card p-6">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <Fish text={progressFish(0, batch)} />
+        <Bear />
         <h2 className="text-xl font-bold">{due > 0 ? `오늘 복습할 표현 ${due}개` : '오늘이 복습일인 표현은 없어요'}</h2>
         {early > 0 ? <span>미리 복습할 수 있는 표현 {early}개</span> : null}
       </div>
@@ -87,12 +87,11 @@ function Start({ notebook, due, early }: { notebook: Notebook; due: number; earl
 
 /** 멈췄다 다시 열 때 (4-5) */
 function Resume({ left, sameDay }: { left: number; sameDay: boolean }) {
-  const { meme } = useMeme()
   const { begin, saving } = useReview()
   return (
     <Notice
-      fish={<Fish text={staticFish('O')} />}
-      meme={meme('resumed')}
+      icon={<Bear mood="hello" />}
+      title={TITLES.resumed}
       actions={
         <Button type="button" disabled={saving} onClick={() => void begin()}>
           이어 하기
@@ -196,7 +195,7 @@ function End({ notebook, review, due, early, go }: EndProps) {
   return (
     <section className="flex flex-col gap-4 rounded-xl border bg-card p-6">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <Fish text={progressFish(total, total, '^')} />
+        <Bear mood="happy" />
         <h2 className="text-xl font-bold">
           {total}/{total}&nbsp; 복습 끝!
         </h2>

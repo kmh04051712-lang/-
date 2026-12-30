@@ -1,7 +1,7 @@
 'use client'
 
 import { useId, useState } from 'react'
-import { Fish, staticFish } from '@/components/fish'
+import { Bear } from '@/components/bear'
 import { KeyLink } from '@/components/key-link'
 import { brokenSettings, folderErrorText, useNotebook } from '@/components/notebook-provider'
 import { RadioOption } from '@/components/radio-option'
@@ -89,8 +89,8 @@ export function StartFirst({ go }: ScreenProps) {
   return (
     <ScreenFrame srTitle="처음 한 번" narrow className="gap-8 pt-12">
       <div className="flex flex-col gap-1">
-        <p className="text-[28px] leading-tight font-bold text-balance">안녕하세요. 저는 3초마다 까먹습니다.</p>
-        <p className="text-xl">그래서 당신 폴더에 적어 두려고요.</p>
+        <p className="text-[28px] leading-tight font-bold text-balance">영상과 글에서 만난 영어 표현을 내 것으로 만들어요.</p>
+        <p className="text-xl">공부한 기록은 내 컴퓨터의 폴더에 저장해요.</p>
       </div>
 
       <section aria-labelledby="step-folder" className="flex flex-col gap-3 rounded-xl border bg-card p-6">
@@ -104,7 +104,7 @@ export function StartFirst({ go }: ScreenProps) {
           {folder ? (
             <span className="flex items-center gap-3">
               <span className="text-base">{folder.folder.name}</span>
-              <Fish text={staticFish('^')} />
+              <Bear mood="happy" face />
               {folder.notebook.exists ? <span>전에 쓰던 기록이 있어요</span> : null}
             </span>
           ) : null}
@@ -136,7 +136,7 @@ export function StartFirst({ go }: ScreenProps) {
           </Button>
           {keyConfirmed ? (
             <>
-              <Fish text={staticFish('^')} />
+              <Bear mood="happy" face />
               <span className="sr-only">키를 확인했어요</span>
             </>
           ) : null}

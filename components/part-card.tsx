@@ -27,7 +27,7 @@ export function PartCard({ title, range, topic, status, counts, action }: PartCa
         <h2 className="text-xl font-bold">{title}</h2>
         {range ? <span className="text-base text-muted-foreground">{range}</span> : null}
       </div>
-      {topic ? <p className="text-base font-medium">{topic}</p> : null}
+      {topic ? <p className="text-base font-bold">{topic}</p> : null}
       <p className="text-base">{status}</p>
       {counts ? <p className="text-base text-muted-foreground tabular-nums">{counts}</p> : null}
       {action ? <div className="mt-1">{action}</div> : null}

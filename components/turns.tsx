@@ -17,9 +17,9 @@ function SpeakerName({ sentence, speaker }: { sentence: number; speaker: string 
         aria-label={`${speaker}, 이름 고치기`}
         title="이름 고치기"
         onClick={() => setEditing(true)}
-        className="mr-2 cursor-pointer font-bold text-primary hover:underline"
+        className="cursor-pointer text-sm font-bold text-foreground hover:underline"
       >
-        {speaker} :
+        {speaker}
       </button>
     )
   }
@@ -40,10 +40,18 @@ function SpeakerName({ sentence, speaker }: { sentence: number; speaker: string 
       maxLength={MAX_NAME}
       onKeyDown={onKeyDown}
       onBlur={(event) => finish(event.currentTarget.value)}
-      className="mr-2 h-9 w-40 rounded-lg border bg-card px-2 text-lg"
+      className="mr-2 h-9 w-40 rounded-lg border border-input bg-card px-2 text-lg"
     />
   )
 }
+
+/** 말하는 사람마다 다른 색 */
+const AVATARS = [
+  'bg-state-form text-state-form-strong',
+  'bg-primary text-primary-foreground',
+  'bg-state-correct text-state-correct-strong',
+  'bg-state-diff text-state-diff-strong',
+]
 
 interface TurnsProps<T> {
   items: T[]
@@ -62,19 +70,25 @@ export function Turns<T>({ items, sentenceOf, cast, children }: TurnsProps<T>) {
       speaker && !text.toLowerCase().startsWith(`${speaker.toLowerCase()}:`) ? (
         <SpeakerName key={speaker} sentence={id} speaker={speaker} />
       ) : null
+    if (!side) {
+      return (
+        <div key={id} data-side={side} className="flex flex-col gap-1">
+          {said.map((item, index) => children(item, index === 0 ? name : null))}
+        </div>
+      )
+    }
+    const mine = side === 'right'
     return (
-      <div
-        key={id}
-        data-side={side}
-        className={
-          side
-            ? `flex w-fit max-w-[88%] flex-col gap-1 rounded-2xl border px-5 py-3 ${
-                side === 'left' ? 'self-start rounded-tl-sm bg-muted/50' : 'self-end rounded-tr-sm bg-accent'
-              }`
-            : 'flex flex-col gap-1'
-        }
-      >
-        {said.map((item, index) => children(item, index === 0 ? name : null))}
+      <div key={id} data-side={side} className={`flex max-w-[92%] items-start gap-3 ${mine ? 'flex-row-reverse self-end' : 'self-start'}`}>
+        <span aria-hidden="true" className={`mt-1 flex size-10 shrink-0 items-center justify-center rounded-lg font-bold ${AVATARS[Math.max(0, cast.indexOf(speaker ?? '')) % AVATARS.length]}`}>
+          {speaker?.slice(0, 1).toUpperCase()}
+        </span>
+        <div className={`flex min-w-0 flex-col gap-1 ${mine ? 'items-end' : 'items-start'}`}>
+          {name}
+          <div className={`flex flex-col gap-1 rounded-xl px-5 py-2 ${mine ? 'rounded-tr-sm bg-accent' : 'rounded-tl-sm bg-background'}`}>
+            {said.map((item) => children(item, null))}
+          </div>
+        </div>
       </div>
     )
   })

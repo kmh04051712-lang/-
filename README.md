@@ -35,4 +35,4 @@ npm run check
 
 ## 지금 상태
 
-계획한 기능은 모두 고른 폴더의 실제 파일로 움직입니다. 직접 듣고 읽는 확인과 Vercel에서의 시험이 남아 있습니다. 할 일은 [docs/06-manual-checks.md](docs/06-manual-checks.md)에, 시험 결과는 [PRD](docs/04-prd.md) 11장에 있습니다.
+계획한 기능은 모두 고른 폴더의 실제 파일로 움직입니다. 새 디자인도 모든 화면에 적용했습니다. 다음은 바뀐 모습의 확인이고, 그 뒤에 Vercel 배포와 직접 듣고 읽는 확인을 합니다. 순서는 [스프린트 계획](docs/05-sprint-plan.md)에, 배포한 뒤 확인할 것은 [docs/06-manual-checks.md](docs/06-manual-checks.md)에, 시험 결과는 [PRD](docs/04-prd.md) 11장에 있습니다.

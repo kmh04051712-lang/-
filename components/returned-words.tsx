@@ -1,10 +1,10 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { Fish, staticFish } from '@/components/fish'
+import { Bear } from '@/components/bear'
 import { Highlighted } from '@/components/highlighted'
-import { useMeme } from '@/components/meme-provider'
 import { SpeakButton } from '@/components/speak-button'
+import { TITLES } from '@/lib/copy'
 import type { MaterialFile, MaterialSentence } from '@/lib/domain/types'
 import type { ReturnedWord } from '@/lib/domain/words'
 
@@ -30,15 +30,14 @@ interface ReturnedWordsProps {
 
 /** 배우는 중인 표현을 새 자료에서 다시 만났을 때 (W8, 2-5). 전에 "원문과 다름"이었던 것은 펼쳐 둔다. */
 export function ReturnedWords({ words, material, children }: ReturnedWordsProps) {
-  const { meme } = useMeme()
   const sentenceOf = (id: number): MaterialSentence | undefined => material.sentences.find((item) => item.id === id)
   if (words.length === 0) return null
   return (
     <section aria-label="다시 만난 표현" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <Fish text={staticFish('O')} />
+        <Bear mood="hello" />
         <div>
-          {meme('returned') ? <p className="text-xl font-semibold">{meme('returned')}</p> : null}
+          <p className="text-xl font-bold">{TITLES.returned}</p>
           <p>배우는 중인 표현 {words.length}개를 다시 만났어요. {children}</p>
         </div>
       </div>

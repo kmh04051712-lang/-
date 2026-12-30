@@ -1,12 +1,12 @@
 'use client'
 
-import { Fish, staticFish } from '@/components/fish'
+import { Bear } from '@/components/bear'
 import { JobFailed } from '@/components/job-notice'
 import { useMaterial } from '@/components/material-provider'
 import { useNotebook } from '@/components/notebook-provider'
 import { Notice } from '@/components/notice'
 import { Button } from '@/components/ui/button'
-import { useMeme } from '@/components/meme-provider'
+import { TITLES } from '@/lib/copy'
 import { hasUnfinished } from '@/lib/domain/parts'
 import { stopPoint } from '@/lib/domain/progress'
 import type { MaterialFile } from '@/lib/domain/types'
@@ -31,7 +31,7 @@ export function ResumeNotice({ fileName, material, go, openSettings, onResume }:
         <JobFailed error={error} openSettings={openSettings} onOther={() => go('1-1')} />
       ) : null}
       <Notice
-        fish={<Fish text="><(((^> . . ." />}
+        icon={<Bear />}
         actions={
           <Button
             type="button"
@@ -71,7 +71,6 @@ export function ResumeLatest({ go }: Pick<ScreenProps, 'go'>) {
 
 /** 넣기 화면에서, 고르거나 풀다 멈춘 가장 최근 자료를 알린다 (W10, 2-6). */
 export function ResumeStudy({ go }: Pick<ScreenProps, 'go'>) {
-  const { meme } = useMeme()
   const { opened } = useNotebook()
   const { job, select } = useMaterial()
   const found = opened?.notebook.materials
@@ -87,8 +86,8 @@ export function ResumeStudy({ go }: Pick<ScreenProps, 'go'>) {
         : ['표현을 다 골랐어요', '이야기 이어 하기']
   return (
     <Notice
-      fish={<Fish text={staticFish('O')} />}
-      meme={meme('resumed')}
+      icon={<Bear mood="hello" />}
+      title={TITLES.resumed}
       actions={
         <Button
           type="button"

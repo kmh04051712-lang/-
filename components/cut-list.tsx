@@ -1,26 +1,25 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { CUT_END_FISH, CUT_LONG_FISH, CUT_START_FISH, Fish } from '@/components/fish'
+import { CutBubble } from '@/components/cut-bubble'
 import { JobFailed, JobRunning } from '@/components/job-notice'
 import { useMaterial } from '@/components/material-provider'
-import { useMeme } from '@/components/meme-provider'
 import { ActionNote, Notice } from '@/components/notice'
 import { TimeLink } from '@/components/time-link'
 import { Button } from '@/components/ui/button'
+import { TITLES } from '@/lib/copy'
 import { canInclude, continueRange, keptRange } from '@/lib/domain/cuts'
 import type { DialogueCut, TimeRange } from '@/lib/domain/types'
 import { MAX_PART_SECONDS, sceneUrl } from '@/lib/domain/video'
-import type { MemeKey } from '@/lib/meme-copy'
 import type { ScreenProps } from '@/lib/screens'
 import { parseTime } from '@/lib/time'
 
 const seconds = (time: string) => parseTime(time) ?? 0
 
-function look(cut: DialogueCut, long: boolean): { fish: string; meme: MemeKey } {
-  if (cut.side === 'end' && !cut.endKnown) return { fish: CUT_END_FISH, meme: 'cutEndOpen' }
-  if (long) return { fish: CUT_LONG_FISH, meme: 'cutLong' }
-  return cut.side === 'start' ? { fish: CUT_START_FISH, meme: 'cutStart' } : { fish: CUT_END_FISH, meme: 'cutEnd' }
+function look(cut: DialogueCut, long: boolean): { side: DialogueCut['side']; title: string } {
+  if (cut.side === 'end' && !cut.endKnown) return { side: 'end', title: TITLES.cutEndOpen }
+  if (long) return { side: cut.side, title: TITLES.cutLong }
+  return cut.side === 'start' ? { side: 'start', title: TITLES.cutStart } : { side: 'end', title: TITLES.cutEnd }
 }
 
 /** 대화 전체에서 뺀 곳이 어디인지. 같은 내용이 글로도 있어 화면 낭독기는 건너뛴다. */
@@ -51,7 +50,6 @@ function CutBar({ start, end, excluded, range }: { start: string; end: string; e
 
 /** 어디서 어떻게 끊겼는지와 할 수 있는 일 (V5, V6, V7). 아무것도 누르지 않아도 공부는 계속할 수 있다. */
 export function CutList({ go, openSettings, cuts }: ScreenProps & { cuts: DialogueCut[] }) {
-  const { meme } = useMeme()
   const { material, fileName, job, running, include, prepareNext, dismiss } = useMaterial()
   const { range, read } = material ?? {}
   if (!material || !range || !read) return null
@@ -67,7 +65,7 @@ export function CutList({ go, openSettings, cuts }: ScreenProps & { cuts: Dialog
 
   return cuts.map((cut) => {
     const kept = keptRange(cut, range)
-    const { fish, meme: line } = look(cut, kept !== null)
+    const { side, title } = look(cut, kept !== null)
     const edge = cut.side === 'start' ? range.from : range.to
     const mine = job?.fileName === fileName && job?.request?.kind === 'include' && job.request.side === cut.side ? job : null
     const next = continueRange(cut, range, MAX_PART_SECONDS)
@@ -88,8 +86,8 @@ export function CutList({ go, openSettings, cuts }: ScreenProps & { cuts: Dialog
           />
         ) : null}
         <Notice
-          fish={<Fish text={fish} />}
-          meme={meme(line)}
+          icon={<CutBubble side={side} />}
+          title={title}
           actions={
             <>
               {canInclude(cut) ? (

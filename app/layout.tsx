@@ -1,14 +1,9 @@
 import type { Metadata, Viewport } from 'next'
-import localFont from 'next/font/local'
+import { Inter, Noto_Sans_KR } from 'next/font/google'
 import './globals.css'
 
-const fishFace = localFont({
-  src: './fonts/D2Coding-Bold-latin.woff2',
-  weight: '700',
-  variable: '--font-fish-face',
-  display: 'swap',
-  adjustFontFallback: false,
-})
+const inter = Inter({ subsets: ['latin'], variable: '--font-inter', adjustFontFallback: false })
+const notoSansKr = Noto_Sans_KR({ subsets: ['latin'], variable: '--font-noto-kr', adjustFontFallback: false })
 
 export const metadata: Metadata = {
   title: '표현노트',
@@ -25,7 +20,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   colorScheme: 'light',
-  themeColor: '#F6F8F8',
+  themeColor: '#F7F7F8',
 }
 
 export default function RootLayout({
@@ -34,14 +29,7 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="ko" className={`${fishFace.variable} bg-background`}>
-      <head>
-        <link rel="preconnect" href="https://cdn.jsdelivr.net" crossOrigin="anonymous" />
-        <link
-          rel="stylesheet"
-          href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css"
-        />
-      </head>
+    <html lang="ko" className={`${inter.variable} ${notoSansKr.variable} bg-background`}>
       <body>{children}</body>
     </html>
   )

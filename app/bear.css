@@ -1,0 +1,415 @@
+/* 북극곰의 자세와 움직임. 그림은 components/bear.tsx에 있다 (docs/07-design.md 7장). */
+.bear { overflow: visible; }
+.bear-root { transform-origin: 100px 204px; }
+.bear-spin { transform-origin: 100px 160px; }
+.bear-shadow { transform-origin: 100px 206px; }
+.bear-body { transform-origin: 100px 190px; }
+.bear-head { transform-origin: 100px 112px; }
+.bear-arm { transform-origin: 62px 128px; }
+.bear-hand { transform-origin: 50px 146px; }
+.bear-leg { transform-origin: 74px 176px; }
+.bear-ear { transform-origin: 66px 46px; }
+.bear-blink { transform-origin: 100px 71px; }
+.bear-spark, .bear-pop, .bear-z { transform-box: fill-box; transform-origin: center; }
+
+/* 움직임을 줄인 사람에게는 멈춘 자세를 보인다. */
+.bear:is([data-move='dance'], [data-move='panic']) .bear-arm-l { transform: rotate(104deg); }
+.bear[data-move='wave'] .bear-arm-l { transform: rotate(80deg); }
+.bear[data-move='wave'] .bear-hand-l { transform: rotate(45deg); }
+.bear[data-move='think'] .bear-arm-l { transform: rotate(-24deg); }
+.bear[data-move='think'] .bear-hand-l { transform: rotate(124deg); }
+.bear[data-move='think'] .bear-head, .bear[data-move='sleep'] .bear-head { transform: rotate(9deg); }
+
+.bear[data-move='groove'] .bear-arm-r { transform: rotate(0deg); }
+.bear[data-move='groove'] .bear-hand-r { transform: rotate(-118deg); }
+.bear[data-move='groove'] .bear-cola { transform: rotate(118deg); }
+.bear[data-move='think'] .bear-arm-r { transform: rotate(0deg); }
+.bear[data-move='think'] .bear-hand-r { transform: rotate(-118deg); }
+.bear[data-move='think'] .bear-cola { transform: rotate(118deg); }
+.bear[data-move='wave'] .bear-arm-r { transform: rotate(0deg); }
+.bear[data-move='wave'] .bear-hand-r { transform: rotate(-116deg); }
+.bear[data-move='wave'] .bear-cola { transform: rotate(116deg); }
+.bear[data-move='sleep'] .bear-arm-r { transform: rotate(0deg); }
+.bear[data-move='sleep'] .bear-hand-r { transform: rotate(-110deg); }
+.bear[data-move='sleep'] .bear-cola { transform: rotate(112deg); }
+.bear[data-move='panic'] .bear-arm-r { transform: rotate(84deg); }
+.bear[data-move='panic'] .bear-hand-r { transform: rotate(-10deg); }
+.bear[data-move='panic'] .bear-cola { transform: rotate(-130deg); }
+.bear[data-move='cheers'] .bear-arm-r { transform: rotate(58deg); }
+.bear[data-move='cheers'] .bear-hand-r { transform: rotate(-30deg); }
+.bear[data-move='cheers'] .bear-cola { transform: rotate(-20deg); }
+.bear[data-move='drink'] .bear-arm-r { transform: rotate(124deg); }
+.bear[data-move='drink'] .bear-hand-r { transform: rotate(66deg); }
+.bear[data-move='drink'] .bear-cola { transform: rotate(-104deg) translate(9px, 29px); }
+.bear[data-move='dance'] .bear-arm-r { transform: rotate(96deg); }
+.bear[data-move='dance'] .bear-hand-r { transform: rotate(8deg); }
+.bear[data-move='dance'] .bear-cola { transform: rotate(-120deg); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .bear[data-move='groove'] .bear-body { animation: bear-bob .6s ease-in-out infinite; }
+  .bear[data-move='groove'] .bear-head { animation: bear-nod 1.2s ease-in-out infinite; }
+  .bear[data-move='groove'] .bear-arm-l { animation: bear-armA 1.2s ease-in-out infinite; }
+  .bear[data-move='groove'] .bear-hand-l { animation: bear-handA 1.2s ease-in-out infinite; }
+  .bear[data-move='dance'] .bear-root { animation: bear-hop .5s ease-in-out infinite; }
+  .bear[data-move='dance'] .bear-shadow { animation: bear-shadow .5s ease-in-out infinite; }
+  .bear[data-move='dance'] .bear-spin { animation: bear-spin 4s linear infinite; }
+  .bear[data-move='dance'] .bear-head { animation: bear-nodbig 1s ease-in-out infinite; }
+  .bear[data-move='dance'] .bear-arm-l { animation: bear-upA .5s ease-in-out infinite; }
+  .bear[data-move='dance'] .bear-hand-l { animation: bear-foreA .5s ease-in-out infinite; }
+  .bear[data-move='dance'] .bear-leg-l { animation: bear-kickA 1s ease-in-out infinite; }
+  .bear[data-move='dance'] .bear-leg-r { animation: bear-kickB 1s ease-in-out infinite; }
+  .bear[data-move='wave'] .bear-root { animation: bear-skip 1.2s ease-in-out infinite; }
+  .bear[data-move='wave'] .bear-shadow { animation: bear-shadow .6s ease-in-out infinite; }
+  .bear[data-move='wave'] .bear-arm-l { animation: bear-hail .4s ease-in-out infinite; }
+  .bear[data-move='wave'] .bear-hand-l { animation: bear-hailhand .4s ease-in-out infinite; }
+  .bear[data-move='wave'] .bear-head { animation: bear-nodbig 1.2s ease-in-out infinite; }
+  .bear[data-move='think'] .bear-head { animation: bear-tilt 2.4s ease-in-out infinite; }
+  .bear[data-move='think'] .bear-body { animation: bear-lean 2.4s ease-in-out infinite; }
+  .bear[data-move='think'] .bear-arm-l { animation: bear-chin .8s ease-in-out infinite; }
+  .bear[data-move='think'] .bear-hand-l { animation: bear-chinhand .8s ease-in-out infinite; }
+  .bear[data-move='cheers'] .bear-body { animation: bear-sway 1.4s ease-in-out infinite; }
+  .bear[data-move='cheers'] .bear-head { animation: bear-nod 1.4s ease-in-out infinite; }
+  .bear[data-move='cheers'] .bear-arm-l { animation: bear-fist .7s ease-in-out infinite; }
+  .bear[data-move='cheers'] .bear-hand-l { animation: bear-fisthand .7s ease-in-out infinite; }
+  .bear[data-move='panic'] .bear-root { animation: bear-shake .16s ease-in-out infinite; }
+  .bear[data-move='panic'] .bear-arm-l { animation: bear-upA .3s ease-in-out infinite; }
+  .bear[data-move='panic'] .bear-hand-l { animation: bear-foreA .3s ease-in-out infinite; }
+  .bear[data-move='panic'] .bear-leg-l { animation: bear-kickA .3s ease-in-out infinite; }
+  .bear[data-move='panic'] .bear-leg-r { animation: bear-kickB .3s ease-in-out infinite; }
+  .bear[data-move='panic'] .bear-head { animation: bear-nod .3s ease-in-out infinite; }
+  .bear[data-move='sleep'] .bear-body { animation: bear-breathe 3s ease-in-out infinite; }
+  .bear[data-move='sleep'] .bear-head { animation: bear-drowse 3s ease-in-out infinite; }
+  .bear .bear-ear { animation: bear-ear 1.2s ease-in-out infinite; }
+  .bear .bear-blink { animation: bear-blink 3.4s linear infinite; }
+  .bear-spark { animation: bear-spark 1.2s ease-in-out infinite; }
+  .bear-pop { animation: bear-pop .8s ease-in-out infinite; }
+  .bear-z { animation: bear-z 3s ease-in-out infinite; }
+  .bear[data-move='groove'] .bear-arm-r { animation: bear-groove-arm-r .6s ease-in-out infinite; }
+  .bear[data-move='groove'] .bear-hand-r { animation: bear-groove-hand-r .6s ease-in-out infinite; }
+  .bear[data-move='groove'] .bear-cola { animation: bear-groove-cola .6s ease-in-out infinite; }
+  .bear[data-move='think'] .bear-arm-r { animation: bear-think-arm-r 1.2s ease-in-out infinite; }
+  .bear[data-move='think'] .bear-hand-r { animation: bear-think-hand-r 1.2s ease-in-out infinite; }
+  .bear[data-move='think'] .bear-cola { animation: bear-think-cola 1.2s ease-in-out infinite; }
+  .bear[data-move='wave'] .bear-arm-r { animation: bear-wave-arm-r .6s ease-in-out infinite; }
+  .bear[data-move='wave'] .bear-hand-r { animation: bear-wave-hand-r .6s ease-in-out infinite; }
+  .bear[data-move='wave'] .bear-cola { animation: bear-wave-cola .6s ease-in-out infinite; }
+  .bear[data-move='sleep'] .bear-arm-r { animation: bear-sleep-arm-r 3s ease-in-out infinite; }
+  .bear[data-move='sleep'] .bear-hand-r { animation: bear-sleep-hand-r 3s ease-in-out infinite; }
+  .bear[data-move='sleep'] .bear-cola { animation: bear-sleep-cola 3s ease-in-out infinite; }
+  .bear[data-move='panic'] .bear-arm-r { animation: bear-panic-arm-r .3s ease-in-out infinite; }
+  .bear[data-move='panic'] .bear-hand-r { animation: bear-panic-hand-r .3s ease-in-out infinite; }
+  .bear[data-move='panic'] .bear-cola { animation: bear-panic-cola .3s ease-in-out infinite; }
+  .bear[data-move='cheers'] .bear-arm-r { animation: bear-cheers-arm-r .7s ease-in-out infinite; }
+  .bear[data-move='cheers'] .bear-hand-r { animation: bear-cheers-hand-r .7s ease-in-out infinite; }
+  .bear[data-move='cheers'] .bear-cola { animation: bear-cheers-cola .7s ease-in-out infinite; }
+  .bear[data-move='drink'] .bear-arm-r { animation: bear-drink-arm-r .9s ease-in-out infinite; }
+  .bear[data-move='drink'] .bear-hand-r { animation: bear-drink-hand-r .9s ease-in-out infinite; }
+  .bear[data-move='drink'] .bear-cola { animation: bear-drink-cola .9s ease-in-out infinite; }
+  .bear[data-move='dance'] .bear-arm-r { animation: bear-dance-arm-r .5s ease-in-out infinite; }
+  .bear[data-move='dance'] .bear-hand-r { animation: bear-dance-hand-r .5s ease-in-out infinite; }
+  .bear[data-move='dance'] .bear-cola { animation: bear-toss 4s ease-in-out infinite; }
+  .bear[data-move='drink'] .bear-head { animation: bear-gulp .9s ease-in-out infinite; }
+  .bear[data-move='drink'] .bear-body { animation: bear-bob .9s ease-in-out infinite; }
+  .bear[data-move='drink'] .bear-arm-l { animation: bear-armA .9s ease-in-out infinite; }
+  .bear[data-move='cheers'] .bear-root { animation: bear-skip 1.4s ease-in-out infinite; }
+  .bear-fizz { animation: bear-fizz 1.6s ease-out infinite; }
+}
+
+@keyframes bear-groove-arm-r {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(6deg); }
+}
+
+@keyframes bear-groove-hand-r {
+  0%, 100% { transform: rotate(-118deg); }
+  50% { transform: rotate(-126deg); }
+}
+
+@keyframes bear-groove-cola {
+  0%, 100% { transform: rotate(118deg); }
+  50% { transform: rotate(122deg); }
+}
+
+@keyframes bear-think-arm-r {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(4deg); }
+}
+
+@keyframes bear-think-hand-r {
+  0%, 100% { transform: rotate(-118deg); }
+  50% { transform: rotate(-122deg); }
+}
+
+@keyframes bear-think-cola {
+  0%, 100% { transform: rotate(118deg); }
+  50% { transform: rotate(120deg); }
+}
+
+@keyframes bear-wave-arm-r {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(8deg); }
+}
+
+@keyframes bear-wave-hand-r {
+  0%, 100% { transform: rotate(-116deg); }
+  50% { transform: rotate(-126deg); }
+}
+
+@keyframes bear-wave-cola {
+  0%, 100% { transform: rotate(116deg); }
+  50% { transform: rotate(120deg); }
+}
+
+@keyframes bear-sleep-arm-r {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(2deg); }
+}
+
+@keyframes bear-sleep-hand-r {
+  0%, 100% { transform: rotate(-110deg); }
+  50% { transform: rotate(-114deg); }
+}
+
+@keyframes bear-sleep-cola {
+  0%, 100% { transform: rotate(112deg); }
+  50% { transform: rotate(114deg); }
+}
+
+@keyframes bear-panic-arm-r {
+  0%, 100% { transform: rotate(84deg); }
+  50% { transform: rotate(124deg); }
+}
+
+@keyframes bear-panic-hand-r {
+  0%, 100% { transform: rotate(-10deg); }
+  50% { transform: rotate(24deg); }
+}
+
+@keyframes bear-panic-cola {
+  0%, 100% { transform: rotate(-130deg); }
+  50% { transform: rotate(-90deg); }
+}
+
+@keyframes bear-cheers-arm-r {
+  0%, 100% { transform: rotate(58deg); }
+  50% { transform: rotate(92deg); }
+}
+
+@keyframes bear-cheers-hand-r {
+  0%, 100% { transform: rotate(-30deg); }
+  50% { transform: rotate(0deg); }
+}
+
+@keyframes bear-cheers-cola {
+  0%, 100% { transform: rotate(-20deg); }
+  50% { transform: rotate(-78deg); }
+}
+
+@keyframes bear-drink-arm-r {
+  0%, 100% { transform: rotate(124deg); }
+  50% { transform: rotate(130deg); }
+}
+
+@keyframes bear-drink-hand-r {
+  0%, 100% { transform: rotate(66deg); }
+  50% { transform: rotate(72deg); }
+}
+
+@keyframes bear-drink-cola {
+  0%, 100% { transform: rotate(-104deg) translate(9px, 29px); }
+  50% { transform: rotate(-94deg) translate(9px, 29px); }
+}
+
+@keyframes bear-dance-arm-r {
+  0%, 100% { transform: rotate(96deg); }
+  50% { transform: rotate(122deg); }
+}
+
+@keyframes bear-dance-hand-r {
+  0%, 100% { transform: rotate(8deg); }
+  50% { transform: rotate(28deg); }
+}
+
+/* 춤추다가 병을 던져 한 바퀴 돌리고 받는다 */
+@keyframes bear-toss {
+  0%, 12.5%, 25%, 37.5%, 50% { transform: translate(0, 0) rotate(-140deg); }
+  6%, 19%, 31%, 44%, 56% { transform: translate(0, 0) rotate(-108deg); }
+  60% { transform: translate(0, 0) rotate(-130deg); }
+  74% { transform: translate(-12px, 38px) rotate(-310deg); }
+  88%, 100% { transform: translate(0, 0) rotate(-490deg); }
+}
+
+@keyframes bear-gulp {
+  0%, 100% { transform: rotate(-5deg); }
+  50% { transform: rotate(-9deg) translateY(-2px); }
+}
+
+@keyframes bear-fizz {
+  0% { transform: translateY(16px); opacity: 0; }
+  30% { opacity: 1; }
+  100% { transform: translateY(-14px); opacity: 0; }
+}
+
+@keyframes bear-bob {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  50% { transform: translateY(5px) scale(1.03, 0.96); }
+}
+
+@keyframes bear-nod {
+  0%, 100% { transform: rotate(-5deg); }
+  50% { transform: rotate(5deg); }
+}
+
+@keyframes bear-armA {
+  0%, 100% { transform: rotate(-4deg); }
+  50% { transform: rotate(26deg); }
+}
+
+@keyframes bear-handA {
+  0%, 100% { transform: rotate(10deg); }
+  50% { transform: rotate(46deg); }
+}
+
+@keyframes bear-lean {
+  0%, 100% { transform: rotate(-3deg); }
+  50% { transform: rotate(3deg); }
+}
+
+@keyframes bear-hop {
+  0%, 100% { transform: translateY(4px) scale(1.07, 0.92); }
+  45% { transform: translateY(-20px) scale(0.96, 1.05); }
+  55% { transform: translateY(-20px) scale(0.97, 1.04); }
+}
+
+@keyframes bear-spin {
+  0%, 25%, 50% { transform: rotate(-6deg); }
+  12.5%, 37.5%, 62% { transform: rotate(6deg); }
+  74% { transform: rotate(0deg) scaleX(1); }
+  80% { transform: scaleX(-1); }
+  86%, 100% { transform: rotate(0deg) scaleX(1); }
+}
+
+@keyframes bear-upA {
+  0%, 100% { transform: rotate(70deg); }
+  50% { transform: rotate(128deg); }
+}
+
+@keyframes bear-foreA {
+  0%, 100% { transform: rotate(28deg); }
+  50% { transform: rotate(-22deg); }
+}
+
+@keyframes bear-kickA {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(34deg); }
+}
+
+@keyframes bear-kickB {
+  0%, 100% { transform: rotate(34deg); }
+  50% { transform: rotate(0deg); }
+}
+
+@keyframes bear-nodbig {
+  0%, 100% { transform: rotate(-10deg); }
+  50% { transform: rotate(10deg); }
+}
+
+@keyframes bear-shadow {
+  0%, 100% { transform: scale(1.1); }
+  50% { transform: scale(0.65); }
+}
+
+@keyframes bear-skip {
+  0%, 50%, 100% { transform: translateY(3px) scale(1.04, 0.95); }
+  25% { transform: translateY(-13px) scale(0.98, 1.03); }
+  75% { transform: translateY(-7px); }
+}
+
+@keyframes bear-hail {
+  0%, 100% { transform: rotate(74deg); }
+  50% { transform: rotate(88deg); }
+}
+
+@keyframes bear-hailhand {
+  0%, 100% { transform: rotate(14deg); }
+  50% { transform: rotate(72deg); }
+}
+
+@keyframes bear-tilt {
+  0%, 40% { transform: rotate(-13deg); }
+  50%, 90% { transform: rotate(13deg); }
+  100% { transform: rotate(-13deg); }
+}
+
+@keyframes bear-chin {
+  0%, 100% { transform: rotate(-26deg); }
+  50% { transform: rotate(-20deg); }
+}
+
+@keyframes bear-chinhand {
+  0%, 100% { transform: rotate(118deg); }
+  50% { transform: rotate(130deg); }
+}
+
+@keyframes bear-sway {
+  0%, 100% { transform: rotate(-7deg); }
+  50% { transform: rotate(7deg); }
+}
+
+@keyframes bear-fist {
+  0%, 100% { transform: rotate(12deg); }
+  50% { transform: rotate(40deg); }
+}
+
+@keyframes bear-fisthand {
+  0%, 100% { transform: rotate(96deg); }
+  50% { transform: rotate(132deg); }
+}
+
+@keyframes bear-shake {
+  0%, 100% { transform: translateX(-4px); }
+  50% { transform: translateX(4px); }
+}
+
+@keyframes bear-breathe {
+  0%, 100% { transform: scale(1, 1); }
+  50% { transform: scale(1.025, 0.97); }
+}
+
+@keyframes bear-drowse {
+  0%, 100% { transform: rotate(7deg); }
+  50% { transform: rotate(13deg); }
+}
+
+@keyframes bear-ear {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-9deg); }
+}
+
+@keyframes bear-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  96% { transform: scaleY(0.08); }
+}
+
+@keyframes bear-spark {
+  0%, 100% { transform: scale(0.2) rotate(0deg); opacity: 0; }
+  50% { transform: scale(1.15) rotate(45deg); opacity: 1; }
+}
+
+@keyframes bear-pop {
+  0%, 100% { transform: translateY(0) rotate(-6deg); }
+  50% { transform: translateY(-6px) rotate(6deg); }
+}
+
+@keyframes bear-z {
+  0% { transform: translate(-8px, 12px) scale(0.6); opacity: 0; }
+  40%, 70% { opacity: 1; }
+  100% { transform: translate(6px, -8px); opacity: 0; }
+}
+
+
+
+/* 메뉴의 곰은 마우스를 올릴 때만 움직인다. */
+.bear-calm:not(:hover) * {
+  animation: none !important;
+}

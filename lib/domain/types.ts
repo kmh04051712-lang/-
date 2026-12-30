@@ -1,7 +1,6 @@
 // 폴더에 저장하는 JSON 파일의 형식. 기준은 docs/04-prd.md 9장이다.
 // D21 표시는 문서의 예시에 이름이나 값이 없어 여기서 정한 것이다.
 
-import type { MemeLevel } from '@/lib/meme-copy'
 
 export const FILE_VERSION = 1
 
@@ -245,8 +244,8 @@ export interface SettingsFile {
   /** level, model의 이름은 D21 */
   level: Level
   model: string
-  /** 맹물, 순한맛, 매운맛 */
-  memeLevel: MemeLevel
+  /** 밈 농도. 이제 쓰지 않지만 전에 저장한 파일과 맞추려고 남긴다 (D43). */
+  memeLevel: 'none' | 'mild' | 'spicy'
   /** 단어마다 빈칸을 둘지. 없으면 켜진 것이다 (D29). */
   wordBlanks?: boolean
   /** 푸는 동안 문장 밑에 해석을 보일지. 없으면 켜진 것이다 (D31). */

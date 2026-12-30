@@ -1,4 +1,4 @@
-import { CUT_END_FISH, Fish } from '@/components/fish'
+import { CutBubble } from '@/components/cut-bubble'
 import type { MaterialFile } from '@/lib/domain/types'
 import { cn } from '@/lib/utils'
 
@@ -28,7 +28,7 @@ export function PartTabs({ material, selected, working, onSelect }: PartTabsProp
             onClick={() => onSelect(no)}
             className={cn(
               'flex min-h-11 items-center gap-2 rounded-lg border bg-card px-4 text-base disabled:text-muted-foreground',
-              no === selected ? 'border-primary bg-accent font-medium' : 'enabled:hover:bg-accent',
+              no === selected ? 'border-primary bg-accent font-bold' : 'enabled:hover:bg-accent',
             )}
           >
             부분 {no}
@@ -44,7 +44,7 @@ export function PartTabs({ material, selected, working, onSelect }: PartTabsProp
             ) : null}
             {cut ? (
               <>
-                <Fish text={CUT_END_FISH} />
+                <CutBubble side="end" />
                 <span className="sr-only">끝에서 대화가 끊김</span>
               </>
             ) : null}

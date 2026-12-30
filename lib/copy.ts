@@ -1,0 +1,22 @@
+/** 안내의 제목 (docs/07-design.md 8장). 본문만으로 충분한 안내에는 제목을 두지 않는다. */
+export const TITLES = {
+  reading: '읽고 있어요',
+  cutEnd: '끝부분이 잘린 대화예요',
+  cutStart: '앞부분이 잘린 대화예요',
+  cutEndOpen: '대화가 어디서 끝나는지 찾지 못했어요',
+  cutLong: '길게 이어지는 대화예요',
+  rateLimited: '오늘은 여기까지예요',
+  noInvite: '영상을 열지 못했어요',
+  offline: '인터넷에 연결되지 않았어요',
+  halfDone: '절반은 끝났어요',
+  pickFooter: '배울 표현만 골라 주세요',
+  correct: '잘했어요',
+  formOnly: '표현은 맞고 형태만 달라요',
+  differs: '원문은 이렇게 말했어요',
+  diffNote: '이렇게 달라요',
+  returned: '전에 배운 표현이에요',
+  resumed: '이어서 할 공부가 있어요',
+  brokenFile: '읽지 못한 파일이 있어요',
+  reopen: '다시 오셨네요',
+  unsupported: '다른 브라우저에서 열어 주세요',
+} as const
