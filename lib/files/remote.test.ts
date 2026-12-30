@@ -26,7 +26,7 @@ describe('NotebookFiles', () => {
     const other = await device()
     expect(other.read(V)).toBe(json('하나'))
     expect(other.paths).toEqual([V, '자료/2026-12-29_막차.json'])
-    expect(other.email).toBe('me@example.com')
+    expect(other.loginId).toBe('me')
   })
 
   it('이어서 여러 번 저장해도 마지막 내용이 남는다', async () => {
@@ -102,7 +102,7 @@ describe('NotebookFiles', () => {
   it('다른 탭에서 계정이 바뀌면 새 계정의 기록을 읽거나 쓰지 않는다', async () => {
     const { files, server } = await setup()
     await put(files, V, 1)
-    server.visitor = { kind: 'owner', userId: 'you', email: 'you@example.com' }
+    server.visitor = { kind: 'owner', userId: 'you', loginId: 'you' }
     await expect(files.load()).rejects.toMatchObject({ kind: 'switched' })
     await expect(put(files, LOG, 1)).rejects.toMatchObject({ kind: 'switched' })
     expect(files.read(V)).toBe(json(1))

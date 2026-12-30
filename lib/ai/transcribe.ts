@@ -73,7 +73,7 @@ export function transcribeRequest({ model, videoId, from, to }: TranscribeInput)
 }
 
 export function transcribe(input: TranscribeInput, options: GeminiOptions): Promise<{ text: string; usage: Usage }> {
-  return askGemini(transcribeRequest(input), options)
+  return askGemini('transcribe', input, options)
 }
 
 /** 받아쓰고 형식까지 검사한다. 온전하지 않은 답은 쓰지 않는다. */

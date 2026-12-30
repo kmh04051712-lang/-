@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { throughServer } from '@/lib/ai/fake-ai'
 import { addDays } from '@/lib/domain/dates'
 import {
   acceptReview,
@@ -279,7 +280,7 @@ describe('저장 (R4, D33)', () => {
       { event_type: 'interaction.completed', interaction: { status: 'completed' } },
     ]
     const fetchImpl = vi.fn(async () => new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('')))
-    const options = { apiKey: 'k', fetchImpl: fetchImpl as typeof fetch, retryDelays: [] }
+    const options = { fetchImpl: throughServer(fetchImpl), retryDelays: [] }
     await explainReview(store, 'word1-1', options)
     await explainReview(store, 'word1-1', options)
     expect(fetchImpl).toHaveBeenCalledTimes(1)

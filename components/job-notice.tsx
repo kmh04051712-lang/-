@@ -17,11 +17,11 @@ interface ErrorCopy {
   icon: ReactNode
   title?: string
   text: string
-  actions?: { label: string; to: 'settings' | 'edit' | 'other' }[]
+  actions?: { label: string; to: 'edit' | 'other' }[]
 }
 
 /** 요청이 몰린 동안의 안내. 내 잘못이 아님을 먼저 알린다. */
-const BUSY = '구글이 지금 요청을 바로 받지 못해요. 키나 자료의 문제는 아니에요.'
+const BUSY = '구글이 지금 요청을 바로 받지 못해요. 자료의 문제는 아니에요.'
 export const retryText = (retry: number) => `${BUSY} 기다렸다가 다시 하는 중이에요. ${retry}/${MAX_RETRIES}`
 
 const TRY_AGAIN = '아래 버튼으로 다시 해 주세요.'
@@ -36,15 +36,17 @@ function errorCopy(error: JobError): ErrorCopy {
       return {
         icon: <Bear mood="rest" />,
         title: TITLES.rateLimited,
-        text: `오늘 쓸 수 있는 요청을 다 썼어요. 오후 ${quotaResetHour()}시에 풀려요.`,
-        actions: [{ label: '다른 모델 고르기', to: 'settings' }],
+        text: `오늘 쓸 수 있는 AI 요청을 다 썼어요. 오후 ${quotaResetHour()}시에 풀려요.`,
       }
     case 'key':
       return {
         icon,
-        text: 'API 키가 맞지 않아요. 키를 확인해 주세요.',
-        actions: [{ label: '키 다시 입력하기', to: 'settings' }],
+        text: '앱의 AI 연결에 문제가 있어요. 운영하는 사람이 고쳐야 해요. 저장한 기록은 그대로예요.',
       }
+    case 'signedOut':
+      return { icon, text: '로그인이 풀렸어요. 새로고침해서 다시 로그인해 주세요.' }
+    case 'region':
+      return { icon, text: '이 지역에서는 AI 기능을 쓸 수 없어요. 저장한 기록은 그대로 공부할 수 있어요.' }
     case 'video':
       return {
         icon,
@@ -148,7 +150,6 @@ export function JobRunning({ job }: { job: Job }) {
 
 interface JobFailedProps {
   error: JobError
-  openSettings: () => void
   /** 다른 자료를 넣으러 간다. */
   onOther: () => void
   /** 링크나 구간을 고치러 간다. 글이면 없다. */
@@ -160,9 +161,9 @@ interface JobFailedProps {
 }
 
 /** 실패한 이유와 다음에 누를 것 (PRD 7장) */
-export function JobFailed({ error, openSettings, onOther, onEdit, onRetry, disabled }: JobFailedProps) {
+export function JobFailed({ error, onOther, onEdit, onRetry, disabled }: JobFailedProps) {
   const copy = errorCopy(error)
-  const go = { settings: openSettings, other: onOther, edit: onEdit }
+  const go = { other: onOther, edit: onEdit }
   const actions = copy.actions?.filter(({ to }) => go[to]) ?? []
   const retry = isGivenUp(error) ? undefined : onRetry
   return (

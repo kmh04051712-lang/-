@@ -37,7 +37,6 @@ const SCREENS: Record<ScreenId, (props: ScreenProps) => ReactElement> = {
 const START_SCREENS: Record<StartKind, ScreenId | null> = {
   checking: null,
   'signed-out': '0-2',
-  forbidden: '0-3',
   failed: '0-3',
   first: '0-1',
 }
@@ -70,7 +69,7 @@ export function AppShell() {
       <TopBar screen={screen ?? '0-2'} go={go} openSettings={openSettings} />
       {showMaterials ? <MaterialPanel /> : null}
       {Screen ? (
-        <Screen go={go} openSettings={openSettings} />
+        <Screen go={go} />
       ) : (
         <p role="status" className="px-6 pt-12 text-center text-base text-muted-foreground">
           기록을 불러오는 중이에요.

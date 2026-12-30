@@ -81,7 +81,7 @@ export function parseDiff(json: string): string {
 /** 내 답과 원문의 느낌이 어떻게 다른지 묻는다. AI 요청 1번 (W5) */
 export async function explainDiff(input: DiffInput, options: GeminiOptions): Promise<string> {
   try {
-    return parseDiff((await askGemini(diffRequest(input), options)).text)
+    return parseDiff((await askGemini('diff', input, options)).text)
   } catch (error) {
     // 저작권 안내는 영상을 받아쓸 때만 맞는 말이다.
     if (error instanceof AiError && error.kind === 'copyright') throw new AiError('blocked', error.detail)

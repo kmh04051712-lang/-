@@ -12,7 +12,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { MAX_TEXT_LENGTH, SHORT_TEXT_SENTENCES, splitSentences } from '@/lib/domain/sentences'
 import type { ScreenProps } from '@/lib/screens'
 
-export function IntakeText({ go, openSettings }: ScreenProps) {
+export function IntakeText({ go }: ScreenProps) {
   const { draft, setDraft, job, running, start, extractAgain } = useMaterial()
   const request = job?.request
   const shown = useRef(true)
@@ -70,7 +70,7 @@ export function IntakeText({ go, openSettings }: ScreenProps) {
 
       {running && job ? <JobRunning job={job} /> : null}
       {failed ? (
-        <JobFailed error={failed.error} openSettings={openSettings} onOther={() => setDraft('')} />
+        <JobFailed error={failed.error} onOther={() => setDraft('')} />
       ) : null}
       {saved ? <HalfDone failed onRetry={() => void follow(extractAgain(saved))} /> : null}
 

@@ -11,3 +11,20 @@ create table if not exists notebook_files (
 -- 서버는 테이블의 주인으로 접속하므로 그대로 읽고 쓴다.
 -- 다른 역할(Neon의 Data API 등)은 허용 규칙이 없어 한 줄도 볼 수 없다.
 alter table notebook_files enable row level security;
+
+-- 아이디만으로 구분하는 사용자 (D47). 비밀번호는 없다.
+create table if not exists app_users (
+  id         text        primary key default gen_random_uuid()::text,  -- notebook_files.user_id
+  login_id   text        not null unique,                              -- 소문자로 바꿔 둔다.
+  created_at timestamptz not null default now()
+);
+alter table app_users enable row level security;
+
+-- 하루에 쓴 횟수. 'ai'는 모두, 'ai:번호'는 한 사람, 'signup:주소'는 한 인터넷 주소의 가입
+create table if not exists daily_counts (
+  day   date    not null,  -- 미국 태평양 시간
+  name  text    not null,
+  count integer not null,
+  primary key (day, name)
+);
+alter table daily_counts enable row level security;

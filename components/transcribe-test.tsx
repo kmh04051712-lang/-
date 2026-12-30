@@ -6,7 +6,7 @@ import { PrivacyNote } from '@/components/privacy-note'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { AiError, type AiErrorKind } from '@/lib/ai/errors'
-import { MAX_RETRIES, MODELS, type ModelId } from '@/lib/ai/gemini'
+import { MAX_RETRIES } from '@/lib/ai/gemini'
 import { transcribe } from '@/lib/ai/transcribe'
 import {
   allSentences,
@@ -27,14 +27,17 @@ import {
   type Trial,
   type TrialMark,
 } from '@/lib/domain/trial'
+import { DEFAULT_MODEL } from '@/lib/domain/types'
 import { parseVideoId, videoUrl } from '@/lib/domain/youtube'
 import { formatTime, parseTime } from '@/lib/time'
 import { cn } from '@/lib/utils'
 
 const ERROR_TEXT: Record<AiErrorKind, string> = {
   busy: '요청이 몰려 2번 다시 해도 안 됐어요. 잠시 뒤에 다시 해 주세요.',
-  quota: '오늘 쓸 수 있는 요청을 다 썼어요. 한국 시간 오후 5시(미국 서머타임에는 오후 4시)에 다시 채워져요. 다른 모델을 골라 보세요.',
-  key: 'API 키가 맞지 않아요. 키를 확인하고 다시 넣어 주세요.',
+  quota: '오늘 쓸 수 있는 요청을 다 썼어요. 한국 시간 오후 5시(미국 서머타임에는 오후 4시)에 다시 채워져요.',
+  key: '서버의 AI 연결에 문제가 있어요. 서버의 키를 확인해 주세요.',
+  signedOut: '먼저 앱에서 로그인해 주세요.',
+  region: '이 지역에서는 AI 기능을 쓸 수 없어요.',
   video: '영상을 읽을 수 없어요. 공개 영상인지 확인해 주세요.',
   range: '이 구간에는 영상이 없어요. 영상 길이를 확인해 주세요.',
   silent: '이 구간에서 영어 말소리를 찾지 못했어요. 구간을 바꿔 주세요.',
@@ -72,17 +75,15 @@ function download(name: string, text: string) {
 }
 
 export function TranscribeTest() {
-  const [apiKey, setApiKey] = useState('')
   const [link, setLink] = useState('')
   const [from, setFrom] = useState('3:00')
   const [to, setTo] = useState('13:00')
-  const [model, setModel] = useState<ModelId>(MODELS[0])
   const [status, setStatus] = useState<Status>({ kind: 'idle' })
   const [trial, setTrial] = useState<Trial | null>(null)
   const [unsaved, setUnsaved] = useState(false)
   const [fileError, setFileError] = useState<string | null>(null)
   const controller = useRef<AbortController | null>(null)
-  const ids = { key: useId(), from: useId(), to: useId(), model: useId(), file: useId() }
+  const ids = { from: useId(), to: useId(), file: useId() }
 
   const running = status.kind === 'running'
   const videoId = parseVideoId(link)
@@ -90,7 +91,7 @@ export function TranscribeTest() {
   const problem =
     rangeProblem(range.from, range.to) ??
     (link.trim() && !videoId ? '유튜브 영상 링크가 아니에요.' : null)
-  const missing = [!apiKey.trim() && 'API 키', !link.trim() && '유튜브 링크'].filter(Boolean).join(', ')
+  const missing = link.trim() ? '' : '유튜브 링크'
 
   useEffect(() => () => controller.current?.abort(), [])
   useEffect(() => {
@@ -107,7 +108,7 @@ export function TranscribeTest() {
     event.preventDefault()
     if (running || problem || missing || !videoId || range.from === null || range.to === null) return
     if (!confirmReplace()) return
-    const input = { model, videoId, from: range.from, to: range.to }
+    const input = { model: DEFAULT_MODEL, videoId, from: range.from, to: range.to }
     const abort = new AbortController()
     controller.current = abort
     const startedAt = Date.now()
@@ -119,7 +120,6 @@ export function TranscribeTest() {
 
     try {
       const { text, usage } = await transcribe(input, {
-        apiKey: apiKey.trim(),
         signal: abort.signal,
         onText: (soFar) => update({ received: soFar.match(/"text"\s*:/g)?.length ?? 0 }),
         onRetry: (retry) => update({ retry, received: 0 }),
@@ -131,7 +131,7 @@ export function TranscribeTest() {
       }
       setTrial({
         version: 1,
-        model,
+        model: DEFAULT_MODEL,
         videoId,
         range: { from: input.from, to: input.to },
         requestedAt: new Date(startedAt).toISOString(),
@@ -175,23 +175,10 @@ export function TranscribeTest() {
     <main className="mx-auto flex w-full max-w-[880px] flex-col gap-4 px-6 pt-8 pb-32">
       <h1 className="text-[28px] font-semibold">받아쓰기 시험</h1>
       <p className="text-muted-foreground">
-        Gemini가 영상을 믿을 만하게 받아쓰는지 보는 화면이에요. 키는 저장하지 않으니 새로고침하면 다시 넣어야 해요.
+        Gemini가 영상을 믿을 만하게 받아쓰는지 보는 화면이에요. 앱에 로그인한 뒤에 쓸 수 있어요.
       </p>
 
       <form onSubmit={run} className="flex flex-col gap-4 rounded-xl border bg-card p-6">
-        <div className="flex flex-col gap-2">
-          <label htmlFor={ids.key} className="font-medium">
-            Gemini API 키
-          </label>
-          <Input
-            id={ids.key}
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            value={apiKey}
-            onChange={(event) => setApiKey(event.target.value)}
-          />
-        </div>
         <LinkField value={link} onChange={setLink} />
         <div className="flex flex-wrap gap-4">
           <div className="flex w-32 flex-col gap-2">
@@ -205,21 +192,6 @@ export function TranscribeTest() {
               끝
             </label>
             <Input id={ids.to} value={to} onChange={(event) => setTo(event.target.value)} />
-          </div>
-          <div className="flex min-w-60 flex-1 flex-col gap-2">
-            <label htmlFor={ids.model} className="font-medium">
-              모델
-            </label>
-            <select
-              id={ids.model}
-              value={model}
-              onChange={(event) => setModel(event.target.value as ModelId)}
-              className="h-11 rounded-lg border border-input bg-card px-3"
-            >
-              {MODELS.map((name) => (
-                <option key={name}>{name}</option>
-              ))}
-            </select>
           </div>
         </div>
         <p className="text-sm text-muted-foreground">
@@ -411,7 +383,7 @@ function Result({ trial, unsaved, onSave, onChange }: ResultProps) {
         <div className="flex flex-wrap items-center gap-4">
           <Button onClick={onSave}>시험 결과 저장</Button>
           <span className="text-muted-foreground">
-            {unsaved ? '아직 저장하지 않았어요.' : '저장됨.'} 파일에 API 키는 들어가지 않아요.
+            {unsaved ? '아직 저장하지 않았어요.' : '저장됨.'}
           </span>
         </div>
       </section>

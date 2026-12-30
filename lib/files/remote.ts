@@ -16,7 +16,7 @@ export class BrokenFileError extends Error {
   }
 }
 
-export type StorageProblem = 'offline' | 'signed-out' | 'forbidden' | 'switched' | 'too-large' | 'full' | 'server'
+export type StorageProblem = 'offline' | 'signed-out' | 'switched' | 'too-large' | 'full' | 'server'
 
 /** 저장소에 닿지 못했거나 거절당했다. */
 export class StorageError extends Error {
@@ -64,8 +64,8 @@ export interface FileWrite {
  * 마지막으로 읽은 revision을 기억해, 그 뒤에 바뀐 파일은 덮어쓰지 않는다.
  */
 export class NotebookFiles {
-  /** 로그인한 계정 */
-  email = ''
+  /** 로그인한 아이디 */
+  loginId = ''
   /** 처음 읽을 때 정해진다. 그 뒤의 요청은 모두 이 계정의 것이어야 한다. */
   userId = ''
   private files = new Map<string, { revision: number; text: string }>()
@@ -78,7 +78,7 @@ export class NotebookFiles {
   async load(): Promise<void> {
     const index = (await this.ask(API)) as {
       userId: string
-      email: string
+      loginId: string
       files: { path: string; revision: number; size: number }[]
     }
     this.userId = index.userId
@@ -97,7 +97,7 @@ export class NotebookFiles {
       }),
     )
     for (const { path, revision, text } of read.flat()) next.set(path, { revision, text })
-    this.email = index.email
+    this.loginId = index.loginId
     this.files = next
     this.broken.clear()
   }
@@ -154,7 +154,6 @@ export class NotebookFiles {
       throw new StorageError('offline', String(error))
     }
     if (response.status === 401) throw new StorageError('signed-out')
-    if (response.status === 403) throw new StorageError('forbidden')
     if (response.status === 409) throw new FileChangedError()
     if (response.status === 412) throw new StorageError('switched')
     if (response.status === 413) throw new StorageError('too-large')

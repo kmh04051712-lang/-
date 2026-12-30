@@ -112,7 +112,7 @@ interface PlayProps extends ScreenProps {
 }
 
 /** 복습 빈칸과 채점 (4-2). 이야기의 화면을 그대로 쓴다. */
-function Play({ notebook, review, passages, go, openSettings }: PlayProps) {
+function Play({ notebook, review, passages, go }: PlayProps) {
   const { graded, draft, setDraft, check, next, accept, diffOf, explain, saving, error } = useReview()
   const { usageOf, error: storyError } = useStory()
   const shown = graded && passages.find(({ items }) => items.some(({ id }) => graded.includes(id)))
@@ -150,10 +150,10 @@ function Play({ notebook, review, passages, go, openSettings }: PlayProps) {
             return answer && { ...answer, diffNote: savedDiff(word, answer.input) }
           }}
           diffFor={({ id }) => (
-            <DiffButton request={diffOf(id)} onAsk={() => void explain(id)} go={go} openSettings={openSettings} />
+            <DiffButton request={diffOf(id)} onAsk={() => void explain(id)} go={go} />
           )}
           usageFor={({ id }) =>
-            origins[id] ? <UsageAsk {...origins[id]} go={go} openSettings={openSettings} /> : null
+            origins[id] ? <UsageAsk {...origins[id]} go={go} /> : null
           }
           isAsking={({ id }) => Boolean(origins[id] && isWaiting(usageOf(origins[id].id, origins[id].file)))}
           onAccept={({ id }, on) => accept(id, on)}

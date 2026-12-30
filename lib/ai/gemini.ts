@@ -1,15 +1,11 @@
 import { AiError, classifyError } from '@/lib/ai/errors'
+import { readEvents, type StreamEvent, type Usage } from '@/lib/ai/events'
+import type { AiInputs, AiTask } from '@/lib/ai/tasks'
 
-const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions'
+/** 우리 서버. Gemini의 키는 서버에만 있다 (D47). */
+const API = '/api/ai'
 
-export const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'] as const
-export type ModelId = (typeof MODELS)[number]
-
-export interface Usage {
-  total_input_tokens?: number
-  total_output_tokens?: number
-  total_thought_tokens?: number
-}
+export type { Usage }
 
 export interface GeminiResult {
   text: string
@@ -17,7 +13,6 @@ export interface GeminiResult {
 }
 
 export interface GeminiOptions {
-  apiKey: string
   signal?: AbortSignal
   /** 지금까지 받은 글자 전체 */
   onText?: (text: string) => void
@@ -27,13 +22,6 @@ export interface GeminiOptions {
   fetchImpl?: typeof fetch
   retryDelays?: number[]
   stallAfter?: number
-}
-
-interface StreamEvent {
-  event_type?: string
-  delta?: { type?: string; text?: string }
-  interaction?: { status?: string; usage?: Usage }
-  error?: { code?: string; message?: string }
 }
 
 /** 요청이 잠시 몰리면 4번까지, 2분 남짓 다시 한다 (PRD 7장). */
@@ -65,11 +53,9 @@ function wait(ms: number, signal?: AbortSignal): Promise<void> {
   })
 }
 
-/**
- * Gemini에 한 번 묻고 답을 글자로 받는다. 끝까지 온전히 받은 답만 돌려준다.
- * 키는 헤더로만 보내고, store: false로 구글이 요청을 따로 보관하지 않게 한다.
- */
-export async function askGemini(body: Record<string, unknown>, options: GeminiOptions): Promise<GeminiResult> {
+/** 서버를 거쳐 Gemini에 한 번 묻고 답을 글자로 받는다. 끝까지 온전히 받은 답만 돌려준다. */
+export async function askGemini<T extends AiTask>(task: T, input: AiInputs[T], options: GeminiOptions): Promise<GeminiResult> {
+  const body = JSON.stringify({ task, input })
   const delays = options.retryDelays ?? RETRY_DELAYS
   let stalls = 0
   for (let attempt = 0; ; attempt += 1) {
@@ -84,8 +70,8 @@ export async function askGemini(body: Record<string, unknown>, options: GeminiOp
   }
 }
 
-async function askOnce(body: Record<string, unknown>, options: GeminiOptions): Promise<GeminiResult> {
-  const { apiKey, signal, onText, fetchImpl = fetch, stallAfter = STALL_AFTER } = options
+async function askOnce(body: string, options: GeminiOptions): Promise<GeminiResult> {
+  const { signal, onText, fetchImpl = fetch, stallAfter = STALL_AFTER } = options
   const stalled = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
   const alive = () => {
@@ -97,10 +83,10 @@ async function askOnce(body: Record<string, unknown>, options: GeminiOptions): P
 
   alive()
   try {
-    const response = await fetchImpl(ENDPOINT, {
+    const response = await fetchImpl(API, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-      body: JSON.stringify({ ...body, stream: true, store: false }),
+      headers: { 'Content-Type': 'application/json' },
+      body,
       signal: signal ? AbortSignal.any([signal, stalled.signal]) : stalled.signal,
     })
     if (!response.ok) throw classifyError(response.status, await response.json().catch(() => null))
@@ -130,32 +116,4 @@ async function askOnce(body: Record<string, unknown>, options: GeminiOptions): P
   if (!end) throw new AiError('truncated', '답이 끝나기 전에 연결이 끝났어요.')
   if (end.status !== 'completed') throw new AiError('truncated', `상태: ${end.status}`)
   return { text, usage: end.usage ?? {} }
-}
-
-async function* readEvents(stream: ReadableStream<Uint8Array>): AsyncGenerator<StreamEvent> {
-  const reader = stream.getReader()
-  const decoder = new TextDecoder()
-  let buffer = ''
-  try {
-    for (;;) {
-      const { done, value } = await reader.read()
-      buffer += done ? `${decoder.decode()}\n` : decoder.decode(value, { stream: true })
-      const lines = buffer.split(/\r?\n/)
-      buffer = lines.pop() ?? ''
-      for (const line of lines) {
-        if (!line.startsWith('data:')) continue
-        const data = line.slice(5).trim()
-        if (!data || data === '[DONE]') continue
-        try {
-          yield JSON.parse(data) as StreamEvent
-        } catch (error) {
-          if (error instanceof SyntaxError) throw new AiError('format', '답의 조각을 읽을 수 없어요.')
-          throw error
-        }
-      }
-      if (done) return
-    }
-  } finally {
-    void reader.cancel().catch(() => {})
-  }
 }

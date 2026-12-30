@@ -56,7 +56,7 @@ interface StoryContextValue {
 const StoryContext = createContext<StoryContextValue | null>(null)
 
 export function StoryProvider({ children }: { children: ReactNode }) {
-  const { store, apiKey, opened } = useNotebook()
+  const { store, opened } = useNotebook()
   const { fileName, material, stay } = useMaterial()
   const [drafts, setDrafts] = useState<Record<string, StoryDraft>>({})
   const [shown, setShown] = useState<string | null>(null)
@@ -122,7 +122,7 @@ export function StoryProvider({ children }: { children: ReactNode }) {
       }
       show({ retry: 0, error: null })
       try {
-        await work({ apiKey, signal: controller.signal, onRetry: (retry) => show({ retry, error: null }) })
+        await work({ signal: controller.signal, onRetry: (retry) => show({ retry, error: null }) })
         show(null)
       } catch (reason) {
         show({ retry: 0, error: toJobError(reason) })
@@ -130,7 +130,7 @@ export function StoryProvider({ children }: { children: ReactNode }) {
         requests.delete(key)
       }
     },
-    [apiKey],
+    [],
   )
   const diffOf = useCallback((id: string) => asks[`${fileName}/${id}`], [asks, fileName])
   const explain = useCallback(

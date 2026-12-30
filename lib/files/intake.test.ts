@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { throughServer } from '@/lib/ai/fake-ai'
 import { addBatch, currentBatch, metExpressions, remainingItems } from '@/lib/domain/picking'
 import { VOCAB_WORD } from '@/lib/domain/types.examples'
 import type { VocabFile } from '@/lib/domain/types'
@@ -47,7 +48,7 @@ function gemini(expressions: unknown[] = ALL) {
     return new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(''))
   })
 }
-const options = (fetchImpl: unknown) => ({ apiKey: 'k', fetchImpl: fetchImpl as typeof fetch, retryDelays: [] })
+const options = (fetchImpl: unknown) => ({ fetchImpl: throughServer(fetchImpl), retryDelays: [] })
 
 describe('글 넣기', () => {
   it('AI를 부르기 전에 저장하고, 실패해도 문장이 남아 다시 할 수 있다', async () => {

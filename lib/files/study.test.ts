@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { throughServer } from '@/lib/ai/fake-ai'
 import { addBatch, linkMet } from '@/lib/domain/picking'
 import { stopPoint } from '@/lib/domain/progress'
 import type { MaterialExpression, MaterialFile, VocabFile } from '@/lib/domain/types'
@@ -48,7 +49,7 @@ const answering = (answer: unknown) =>
     ]
     return new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(''))
   })
-const options = (fetchImpl: unknown) => ({ apiKey: 'k', fetchImpl: fetchImpl as typeof fetch, retryDelays: [] })
+const options = (fetchImpl: unknown) => ({ fetchImpl: throughServer(fetchImpl), retryDelays: [] })
 
 describe('차이 보기 (W5)', () => {
   async function solved() {
@@ -68,7 +69,7 @@ describe('차이 보기 (W5)', () => {
     await explainAnswer(store, FILE, 'x1', options(fetchImpl))
     expect(fetchImpl).toHaveBeenCalledTimes(1)
     const body = JSON.parse(String(fetchImpl.mock.calls[0][1]?.body))
-    expect(body).toMatchObject({ model: 'm', store: false })
+    expect(body).toMatchObject({ model: 'gemini-3.5-flash-lite', store: false })
     expect(JSON.parse(body.input[1].text)).toMatchObject({ answer: 'other', original: ['word1'], sentence: 'Here is word1.', withAnswer: 'Here is other.' })
     const read = parseMaterial(disk.text(`자료/${FILE}`)!)
     expect(read.ok && read.value.stories[0].answers).toEqual({

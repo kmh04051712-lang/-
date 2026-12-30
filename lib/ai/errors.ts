@@ -15,6 +15,10 @@ export type AiErrorKind =
   | 'copyright'
   /** 그 밖의 이유로 답을 막음 */
   | 'blocked'
+  /** 앱의 로그인이 풀림 */
+  | 'signedOut'
+  /** AI를 쓸 수 없는 지역 (D47) */
+  | 'region'
   | 'offline'
   | 'truncated'
   | 'format'
@@ -49,6 +53,7 @@ const BUSY = new Set([
 ])
 
 interface ErrorBody {
+  kind?: unknown
   code?: unknown
   message?: unknown
   details?: { reason?: unknown }[]
@@ -61,6 +66,8 @@ interface ErrorBody {
 export function classifyError(status: number, body: unknown): AiError {
   const root = (Array.isArray(body) ? body[0] : body) as { error?: ErrorBody } | null | undefined
   const error = root?.error
+  // 우리 서버는 이유의 종류만 보낸다.
+  if (typeof error?.kind === 'string') return new AiError(error.kind as AiErrorKind, error.kind)
   const code = typeof error?.code === 'string' ? error.code : ''
   const message = typeof error?.message === 'string' ? error.message : ''
   const reasons = Array.isArray(error?.details) ? error.details.map((item) => item?.reason) : []

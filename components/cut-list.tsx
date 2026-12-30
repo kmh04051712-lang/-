@@ -49,7 +49,7 @@ function CutBar({ start, end, excluded, range }: { start: string; end: string; e
 }
 
 /** 어디서 어떻게 끊겼는지와 할 수 있는 일 (V5, V6, V7). 아무것도 누르지 않아도 공부는 계속할 수 있다. */
-export function CutList({ go, openSettings, cuts }: ScreenProps & { cuts: DialogueCut[] }) {
+export function CutList({ go, cuts }: ScreenProps & { cuts: DialogueCut[] }) {
   const { material, fileName, job, running, include, prepareNext, dismiss } = useMaterial()
   const { range, read } = material ?? {}
   if (!material || !range || !read) return null
@@ -77,7 +77,6 @@ export function CutList({ go, openSettings, cuts }: ScreenProps & { cuts: Dialog
         {mine?.error ? (
           <JobFailed
             error={mine.error}
-            openSettings={openSettings}
             onOther={() => {
               dismiss()
               go('1-1')

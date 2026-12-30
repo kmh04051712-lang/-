@@ -107,7 +107,7 @@ export const toJobError = (error: unknown): JobError =>
     : { kind: 'storage', message: storageErrorText(error) }
 
 export function MaterialProvider({ children }: { children: ReactNode }) {
-  const { opened, store, apiKey } = useNotebook()
+  const { opened, store } = useNotebook()
   const [draft, setDraft] = useState('')
   const [video, changeVideo] = useState(EMPTY_VIDEO)
   const [job, setJob] = useState<Job | null>(null)
@@ -151,7 +151,6 @@ export function MaterialProvider({ children }: { children: ReactNode }) {
       }
 
       const options = {
-        apiKey,
         signal: controller.signal,
         onRetry: (retry: number) => show({ retry }),
         onText: (text: string) => {
@@ -235,7 +234,7 @@ export function MaterialProvider({ children }: { children: ReactNode }) {
         if (active.current === controller) active.current = null
       }
     },
-    [store, apiKey],
+    [store],
   )
 
   const start = useCallback((request: IntakeRequest) => run(request, null), [run])

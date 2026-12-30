@@ -16,7 +16,6 @@ interface ReadingProps {
   job: Job
   /** 저장된 자료를 이어서 하는 중이면 null */
   input: VideoInput | null
-  openSettings: () => void
   /** 영상부터 다시 읽는다. */
   onRetry: () => void
   /** 저장된 자료의 남은 일을 이어서 한다. */
@@ -28,7 +27,7 @@ interface ReadingProps {
 }
 
 /** 영상을 읽는 중이거나 실패했을 때 (1-3, 1-6) */
-export function Reading({ job, input, openSettings, onRetry, onExtract, onStudy, onEdit, onOther }: ReadingProps) {
+export function Reading({ job, input, onRetry, onExtract, onStudy, onEdit, onOther }: ReadingProps) {
   const { opened } = useNotebook()
   const { fileName, error, received } = job
   const material = opened ? findMaterial(opened.notebook, fileName) : undefined
@@ -52,7 +51,6 @@ export function Reading({ job, input, openSettings, onRetry, onExtract, onStudy,
       {error ? (
         <JobFailed
           error={error}
-          openSettings={openSettings}
           onEdit={onEdit}
           onOther={onOther}
           onRetry={fileName ? undefined : onRetry}

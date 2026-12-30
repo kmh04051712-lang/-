@@ -16,19 +16,19 @@ interface ResumeNoticeProps extends Pick<ScreenProps, 'go'> {
   fileName: string
   material: MaterialFile
   /** 있으면 방금 멈춘 이유도 보여준다. */
-  openSettings?: () => void
+  showError?: boolean
   onResume?: () => void
 }
 
 /** 남은 부분이 있는 영상. 끝난 부분은 다시 부르지 않는다 (V3). */
-export function ResumeNotice({ fileName, material, go, openSettings, onResume }: ResumeNoticeProps) {
+export function ResumeNotice({ fileName, material, go, showError, onResume }: ResumeNoticeProps) {
   const { job, running, extractAgain } = useMaterial()
   const done = material.parts.filter(({ status }) => status === 'done').length
   const error = job?.fileName === fileName && job.request?.kind !== 'include' ? job.error : null
   return (
     <>
-      {error && openSettings ? (
-        <JobFailed error={error} openSettings={openSettings} onOther={() => go('1-1')} />
+      {error && showError ? (
+        <JobFailed error={error} onOther={() => go('1-1')} />
       ) : null}
       <Notice
         icon={<Bear />}

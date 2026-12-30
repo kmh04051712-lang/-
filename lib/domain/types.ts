@@ -237,7 +237,10 @@ export interface StudyLogFile {
   records: StudyRecord[]
 }
 
-// 설정.json. API 키는 여기에 두지 않는다 (S2).
+/** 파일에 적어 두는 모델. 실제로 쓰는 모델은 서버가 정한다 (D47). */
+export const DEFAULT_MODEL = 'gemini-3.5-flash-lite'
+
+// 설정.json
 
 export interface SettingsFile {
   version: number

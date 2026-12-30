@@ -1,7 +1,7 @@
 import { NotebookFiles } from '@/lib/files/remote'
 import { getIndex, readFiles, saveFiles, type NotebookRows, type Visitor } from '@/lib/server/handlers'
 
-const OWNER: Visitor = { kind: 'owner', userId: 'me', email: 'me@example.com' }
+const OWNER: Visitor = { kind: 'owner', userId: 'me', loginId: 'me' }
 
 /** 자동 시험에서 쓰는 서버. DB만 메모리로 바꾸고 API의 규칙은 진짜를 쓴다. */
 export class FakeServer {

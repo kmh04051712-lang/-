@@ -3,7 +3,6 @@ import { AiError, classifyError } from '@/lib/ai/errors'
 import { askGemini, MAX_RETRIES } from '@/lib/ai/gemini'
 import { transcribeRequest } from '@/lib/ai/transcribe'
 
-const KEY = 'test-key'
 const delta = (text: string) => ({ event_type: 'step.delta', delta: { type: 'text', text } })
 const completed = (status = 'completed') => ({
   event_type: 'interaction.completed',
@@ -29,7 +28,7 @@ const failure = (status: number, code: string) =>
   new Response(JSON.stringify({ error: { code, message: 'm' } }), { status })
 
 const ask = (fetchImpl: typeof fetch, extra = {}) =>
-  askGemini({ model: 'm' }, { apiKey: KEY, fetchImpl, retryDelays: [0, 0], ...extra })
+  askGemini('check', { model: 'm', sentences: ['a'] }, { fetchImpl, retryDelays: [0, 0], ...extra })
 
 describe('askGemini', () => {
   it('조각난 답을 이어 붙인다', async () => {
@@ -38,14 +37,13 @@ describe('askGemini', () => {
     expect(result).toEqual({ text: '{"a":"막차를"}', usage: { total_output_tokens: 7 } })
   })
 
-  it('키는 헤더에만 넣고, 보관하지 않게 요청한다', async () => {
+  it('우리 서버로 할 일과 재료만 보낸다', async () => {
     const fetchImpl = vi.fn(async (_url: unknown, _init?: RequestInit) => stream([completed()]))
     await ask(fetchImpl as typeof fetch)
     const [url, init] = fetchImpl.mock.calls[0]
-    expect(String(url)).not.toContain(KEY)
-    expect(String(init?.body)).not.toContain(KEY)
-    expect(init?.headers).toMatchObject({ 'x-goog-api-key': KEY })
-    expect(JSON.parse(String(init?.body))).toMatchObject({ store: false, stream: true })
+    expect(url).toBe('/api/ai')
+    expect(init?.headers).toEqual({ 'Content-Type': 'application/json' })
+    expect(JSON.parse(String(init?.body))).toEqual({ task: 'check', input: { model: 'm', sentences: ['a'] } })
   })
 
   it.each([

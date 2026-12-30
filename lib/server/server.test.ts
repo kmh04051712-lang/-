@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import { isAllowed } from '@/lib/server/allowed'
 import { notebookUrl } from '@/lib/server/db-url'
 import { getIndex, OPENED_BY, readFiles, saveFiles, type NotebookRows, type SaveResult, type Visitor } from '@/lib/server/handlers'
 
@@ -9,17 +8,14 @@ const parts = (visitor: Visitor) => {
 }
 const send = (body: unknown) =>
   new Request('http://localhost/api/notebook', { method: 'PUT', body: typeof body === 'string' ? body : JSON.stringify(body) })
-const ME: Visitor = { kind: 'owner', userId: 'me', email: 'me@example.com' }
+const ME: Visitor = { kind: 'owner', userId: 'me', loginId: 'me' }
 const change = { path: '단어장.json', revision: 0, text: '{"version":1}' }
 
 describe('API의 문', () => {
-  it.each([
-    ['로그인하지 않으면', { kind: 'signed-out' }, 401],
-    ['허용한 계정이 아니면', { kind: 'stranger' }, 403],
-  ] as const)('%s DB를 부르지 않는다', async (_, visitor, status) => {
-    const all = parts(visitor)
+  it('로그인하지 않으면 DB를 부르지 않는다', async () => {
+    const all = parts({ kind: 'signed-out' })
     const answers = [await getIndex(all, new Request('http://localhost/api/notebook')), await readFiles(all, send({ paths: ['단어장.json'] })), await saveFiles(all, send({ changes: [change] }))]
-    expect(answers.map((answer) => answer.status)).toEqual([status, status, status])
+    expect(answers.map((answer) => answer.status)).toEqual([401, 401, 401])
     for (const call of Object.values(all.rows)) expect(call).not.toHaveBeenCalled()
   })
 
@@ -77,23 +73,6 @@ describe('API의 문', () => {
     expect(await answer.text()).not.toContain('secret')
     log.mockRestore()
   })
-})
-
-describe('들어와도 되는 계정인지', () => {
-  const me = { email: 'Me@Example.com', verified: true, providers: ['google'] }
-  it.each([
-    ['Google로 로그인한 내 이메일', me, 'me@example.com ', true],
-    ['목록에 있는 다른 이메일', { ...me, email: 'you@example.com' }, 'me@example.com, You@example.com', true],
-    ['모두 받을 때의 아무 이메일', { ...me, email: 'you@example.com' }, '*', true],
-    ['모두 받아도 확인하지 않은 이메일', { ...me, verified: false }, '*', false],
-    ['모두 받아도 비밀번호가 붙은 계정', { ...me, providers: ['google', 'credential'] }, '*', false],
-    ['목록에 없는 이메일', { ...me, email: 'you@example.com' }, 'me@example.com', false],
-    ['확인하지 않은 이메일', { ...me, verified: false }, 'me@example.com', false],
-    ['비밀번호로 가입한 계정', { ...me, providers: ['credential'] }, 'me@example.com', false],
-    ['비밀번호도 붙은 계정', { ...me, providers: ['google', 'credential'] }, 'me@example.com', false],
-    ['허용한 이메일을 정하지 않음', me, undefined, false],
-    ['허용한 이메일이 비어 있음', { ...me, email: '' }, '', false],
-  ])('%s', (_, account, allowed, expected) => expect(isAllowed(account, allowed)).toBe(expected))
 })
 
 it('배포한 앱만 진짜 DB를 쓴다', () => {

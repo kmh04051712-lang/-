@@ -22,7 +22,7 @@ import { findMaterial } from '@/lib/files/intake'
 import type { ScreenProps } from '@/lib/screens'
 import { formatTime } from '@/lib/time'
 
-export function IntakeVideo({ go, openSettings }: ScreenProps) {
+export function IntakeVideo({ go }: ScreenProps) {
   const id = useId()
   const { video, setVideo, job, running, select, start, extractAgain, dismiss } = useMaterial()
   const { opened } = useNotebook()
@@ -51,7 +51,6 @@ export function IntakeVideo({ go, openSettings }: ScreenProps) {
       <Reading
         job={job}
         input={request?.kind === 'video' ? request.input : null}
-        openSettings={openSettings}
         onRetry={() => {
           if (request?.kind === 'video') void follow(start(request))
         }}

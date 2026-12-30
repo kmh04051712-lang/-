@@ -12,7 +12,6 @@ export type ScreenId =
 
 export interface ScreenProps {
   go: (screen: ScreenId) => void
-  openSettings: () => void
 }
 
 export function navGroup(screen: ScreenId): 'input' | 'story' | 'files' | 'review' | 'start' {

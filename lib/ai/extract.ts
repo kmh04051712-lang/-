@@ -177,6 +177,6 @@ export function parseExtraction(json: string, { sentences, known }: Pick<Extract
 }
 
 export async function extractExpressions(input: ExtractInput, options: GeminiOptions): Promise<Extraction> {
-  const { text } = await askGemini(extractRequest(input), options)
+  const { text } = await askGemini('extract', input, options)
   return parseExtraction(text, input)
 }

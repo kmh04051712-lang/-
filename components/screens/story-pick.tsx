@@ -43,7 +43,7 @@ interface NothingToPickProps extends ScreenProps {
   nextStep: ReactNode
 }
 
-function NothingToPick({ material, nextStep, go, openSettings }: NothingToPickProps) {
+function NothingToPick({ material, nextStep, go }: NothingToPickProps) {
   const { fileName, part, job, running, extractAgain, retryPart, failureOf, setVideo, dismiss } = useMaterial()
   const newMaterial = (
     <Button type="button" onClick={() => go('1-1')}>
@@ -66,7 +66,7 @@ function NothingToPick({ material, nextStep, go, openSettings }: NothingToPickPr
   if (part.status === 'transcribed') {
     return (
       <>
-        {error ? <JobFailed error={error} openSettings={openSettings} onOther={() => go('1-1')} /> : null}
+        {error ? <JobFailed error={error} onOther={() => go('1-1')} /> : null}
         <HalfDone
           failed={Boolean(error)}
           video={material.source.kind === 'video'}
@@ -92,7 +92,6 @@ function NothingToPick({ material, nextStep, go, openSettings }: NothingToPickPr
       <JobFailed
         error={shown}
         onEdit={running ? undefined : edit}
-        openSettings={openSettings}
         onOther={() => go('1-1')}
         disabled={running}
         onRetry={() => void retryPart(part.no)}
@@ -150,7 +149,7 @@ function ExpressionCard({ item, sentence, url, choice, onChoose }: ExpressionCar
   )
 }
 
-export function StoryPick({ go, openSettings }: ScreenProps) {
+export function StoryPick({ go }: ScreenProps) {
   const { material, fileName, part, selectPart, job, running, pickError, pick, more, viewing, closeView } = useMaterial()
   const { opened } = useNotebook()
 
@@ -218,7 +217,7 @@ export function StoryPick({ go, openSettings }: ScreenProps) {
     return (
       <ScreenFrame srTitle="단어와 이야기: 푼 대목 다시 보기">
         <h2 className="text-[28px] leading-tight font-bold">{material.source.title}</h2>
-        <StoryView material={material} id={viewing} onClose={closeView} go={go} openSettings={openSettings} />
+        <StoryView material={material} id={viewing} onClose={closeView} go={go} />
       </ScreenFrame>
     )
   }
@@ -279,7 +278,7 @@ export function StoryPick({ go, openSettings }: ScreenProps) {
 
         {long && mine && running ? <JobRunning job={mine} /> : null}
         {long && material && fileName && hasUnfinished(material) && !(mine && running) ? (
-          <ResumeNotice fileName={fileName} material={material} go={go} openSettings={openSettings} />
+          <ResumeNotice fileName={fileName} material={material} go={go} showError />
         ) : null}
         {long && material && part ? (
           <PartTabs material={material} selected={part.no} working={mine && running ? mine.part : null} onSelect={selectPart} />
@@ -297,15 +296,15 @@ export function StoryPick({ go, openSettings }: ScreenProps) {
           <details key={part?.no} open={long} className="rounded-xl border bg-card px-6 py-4">
             <summary className="cursor-pointer">끊긴 대화 {cuts.length}개를 퀴즈에서 뺐어요</summary>
             <div className="mt-4 flex flex-col gap-4">
-              <CutList go={go} openSettings={openSettings} cuts={cuts} />
+              <CutList go={go} cuts={cuts} />
             </div>
           </details>
         ) : null}
 
         {material && batch && current ? (
-          <StoryPlay material={material} current={current} go={go} openSettings={openSettings} />
+          <StoryPlay material={material} current={current} go={go} />
         ) : material && batch && phase === 'done' ? (
-          <StoryEnd material={material} batch={batch} actions={nextStep} go={go} openSettings={openSettings}>
+          <StoryEnd material={material} batch={batch} actions={nextStep} go={go}>
             <ReturnedWords words={returned} material={material}>
               새 문장을 단어장에 더했어요.
             </ReturnedWords>
@@ -313,7 +312,7 @@ export function StoryPick({ go, openSettings }: ScreenProps) {
         ) : total === 0 && phase === 'ready' ? (
           <p>새로 고를 표현은 없어요. 다시 만난 표현을 새 이야기에서 풀어 보세요.</p>
         ) : total === 0 ? (
-          <NothingToPick material={material} nextStep={nextStep} go={go} openSettings={openSettings} />
+          <NothingToPick material={material} nextStep={nextStep} go={go} />
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border bg-card px-6 py-4">

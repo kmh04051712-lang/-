@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { throughServer } from '@/lib/ai/fake-ai'
 import { analyzedMinutes, hasUnfinished, joinCarried, sameSentence, splitPoint } from '@/lib/domain/parts'
 import type { DialogueSentence } from '@/lib/domain/cuts'
 import { currentBatch, partSentences } from '@/lib/domain/picking'
@@ -82,7 +83,7 @@ async function open(disk = new FakeServer()) {
   const files = disk.open()
   return { disk, store: new NotebookStore(files, await readNotebook(files), () => {}) }
 }
-const options = (ai: { fetchImpl: unknown }) => ({ apiKey: 'k', fetchImpl: ai.fetchImpl as typeof fetch, retryDelays: [] })
+const options = (ai: { fetchImpl: unknown }) => ({ fetchImpl: throughServer(ai.fetchImpl), retryDelays: [] })
 
 async function run(ai: ReturnType<typeof fakeAi>, input = INPUT) {
   const { store, disk } = await open()
